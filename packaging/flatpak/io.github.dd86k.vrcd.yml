@@ -50,11 +50,9 @@ modules:
         sha256: a7bc9c956138f558cadf9c962352f59d41c80df6eb3ae3f8039f25be14a69303
         strip-components: 1
 
-  # No SDL modules. The runtime carries sdl3, sdl3-ttf and sdl3-image itself,
-  # which is what let the hand-built SDL2_ttf and SDL2_image modules go away
-  # with the SDL3 port. The Platform ships the sonames without the bare `.so`
-  # development symlinks, so the client's loader falls back to libSDL3*.so.0 --
-  # see loadSDLLibraries in client/source/client/gui.d.
+  # No SDL, FreeType or HarfBuzz modules: the runtime carries sdl3, sdl3-image,
+  # freetype and harfbuzz, and the Sdk their development files. The Platform has
+  # no bare `libSDL3.so`, so the client binds libSDL3.so.0, see main.d.
 
   ## vrcd client
   - name: vrcd-client
@@ -81,7 +79,7 @@ modules:
       # deps pointing at the pre-extracted archives, then drop the git entries
       # from selections.json so there is no version conflict.
       - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' client/dub.sdl
-      - sed -i 's|dependency "ddui" repository=.*|dependency "ddui" path="../.dub/packages/ddui/c9bff8942f85fbb282e5b9e3a3f74db213031ccf/ddui"|' client/dub.sdl
+      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/887d9cec04c41f2832323a64f61c46835131cedf/dentrite"|' client/dub.sdl
       - |
         cat > client/dub.selections.json <<'EOF'
         {
@@ -144,9 +142,9 @@ modules:
         strip-components: 1
 
       - type: archive
-        url: https://github.com/dd86k/ddui/archive/c9bff8942f85fbb282e5b9e3a3f74db213031ccf.tar.gz
-        sha256: 134255229f328f7bc15a863d600c53895c25c065c6f293eecd6d737e6f65eec7
-        dest: .dub/packages/ddui/c9bff8942f85fbb282e5b9e3a3f74db213031ccf/ddui
+        url: https://github.com/dd86k/dentrite/archive/887d9cec04c41f2832323a64f61c46835131cedf.tar.gz
+        sha256: 6bfe75cdac2547b7905a9e9c4d66eae558888935b9abd773c4e10c9813afaefe
+        dest: .dub/packages/dentrite/887d9cec04c41f2832323a64f61c46835131cedf/dentrite
         strip-components: 1
 
   ## vrcd server, for "Use local server": the client looks beside itself
