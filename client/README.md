@@ -148,7 +148,8 @@ System packages:
 | Alpine | `sdl3-dev`, `freetype-dev`, `harfbuzz-dev` | `sdl3`, `freetype`, `harfbuzz` |
 
 Under `-c static` SDL3 is not needed at all, see below. On Windows, dentrite
-puts the DLLs from its `winlibs` folder beside the binary.
+links from its `winlibs` folder and puts the DLLs there beside the binary.
+`packaging/fetch-deps-windows.ps1` fills it.
 
 OpenSSL 3.x shared libraries (`libssl.so.3`, `libcrypto.so.3`) are loaded dynamically at run time for TLS support. They are not a build dependency.
 

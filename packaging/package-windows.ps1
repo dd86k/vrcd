@@ -14,8 +14,9 @@
     vrcd_server.exe beside the client. The server zip is for headless hosts.
 
     Both are built under the default configuration, which loads SDL3 and
-    libcurl at run time rather than linking them. sqlite3 is the exception: it
-    is linked into the server, so nothing has to sit beside it.
+    libcurl at run time rather than linking them. sqlite3 is linked into the
+    server, and FreeType and HarfBuzz into the client, so only their licences
+    travel.
 
     Run packaging\fetch-deps-windows.ps1 first.
 
@@ -188,8 +189,9 @@ if ($Target -in @('client', 'all'))
     # exists for the Linux client, which runs it inside the game's Proton prefix.
     New-Package -Component 'client' -Executable 'vrcd_client.exe' `
         -Extras @('server\vrcd_server.exe') `
-        -Libraries @('SDL3.dll', 'SDL3_ttf.dll', 'SDL3_image.dll', 'libcurl.dll') `
-        -Licenses @('SDL3-LICENSE.txt', 'SDL3_ttf-LICENSE.txt', 'SDL3_image-LICENSE.txt', 'curl-COPYING.txt')
+        -Libraries @('SDL3.dll', 'SDL3_image.dll', 'libcurl.dll') `
+        -Licenses @('SDL3-LICENSE.txt', 'SDL3_image-LICENSE.txt', 'curl-COPYING.txt', 'FreeType-LICENSE.txt',
+            'FreeType-FTL.txt', 'HarfBuzz-COPYING.txt', 'zlib-LICENSE.txt', 'libpng-LICENSE.txt')
 }
 
 if ($Target -in @('server', 'all'))

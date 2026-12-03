@@ -242,15 +242,18 @@ show too.
 On Windows, in PowerShell (no MSYS2 or Git Bash needed):
 
 ```powershell
-powershell -executionpolicy bypass packaging/fetch-deps-windows.ps1   # Fetches SDL3, libcurl, builds sqlite3
+powershell -executionpolicy bypass packaging/fetch-deps-windows.ps1   # Fetches SDL3, libcurl, builds sqlite3, FreeType, HarfBuzz
 powershell -executionpolicy bypass packaging/package-windows.ps1      # Zips client and server
 ```
 
 The first script downloads the DLLs the two binaries load at run time, since
-Windows ships none of them, and compiles the sqlite3 amalgamation into
-`sqlite3.lib` for the server to link against. That last step is the only one
-needing Visual Studio Build Tools with the C++ workload; it finds them itself
-through `vswhere`, so a plain PowerShell prompt is enough.
+Windows ships none of them, compiles the sqlite3 amalgamation into
+`sqlite3.lib` for the server to link against, and has dentrite's
+`tools/winlibs.d` build static FreeType and HarfBuzz into `winlibs/` in
+dentrite's dub package folder, beside the `SDL3.lib` it links. The builds need
+Visual Studio Build Tools with the C++ workload and are found through
+`vswhere`, so a plain PowerShell prompt is enough. Having run it once, a plain
+`dub build :client` works too.
 
 `sqlite3.lib` is dropped in the repository root, not under `packaging/deps/`,
 because that is where the linker looks: `pragma(lib, "sqlite3")` becomes
@@ -258,7 +261,7 @@ because that is where the linker looks: `pragma(lib, "sqlite3")` becomes
 the working directory, which is wherever `dub` was invoked. Having run the fetch
 script once, a plain `dub build :server` from the root works too.
 
-The zips are self-contained: the client carries SDL3, SDL3_ttf and SDL3_image,
+The zips are self-contained: the client carries SDL3 and SDL3_image,
 and the server carries libcurl (`sqlite3` is linked in). The client zip also
 carries the server and its libcurl, for "Use local server". libcurl comes from
 curl.se and is built against the Windows certificate store, so no CA bundle is

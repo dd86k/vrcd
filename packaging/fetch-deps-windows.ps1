@@ -5,16 +5,19 @@
 
 .DESCRIPTION
     Windows ships none of what vrcd loads at run time, so the pieces have to
-    travel with the binaries. This downloads them, and builds the one thing that
-    cannot be downloaded ready-made: an sqlite3 library to link against.
+    travel with the binaries. This downloads them, and builds what cannot be
+    downloaded ready-made: an sqlite3 library to link against, and static
+    FreeType and HarfBuzz for dentrite. Both need the Visual Studio C++ tools.
 
     Everything lands under -Dest:
         bin\        DLLs to ship next to the executables
-        licenses\   what the shipped DLLs require us to carry
+        licenses\   what the shipped and linked libraries require us to carry
         cache\      the downloaded archives, kept so a re-run is free
         build\      the same archives expanded, and safe to delete
 
-    Except sqlite3.lib, which goes to the repository root. See Build-Sqlite.
+    Except sqlite3.lib, which goes to the repository root (see Build-Sqlite),
+    and dentrite's libraries, which go to winlibs\ in its package folder (see
+    Get-DentriteLibraries).
 
     Run this once, then packaging\package-windows.ps1.
 
@@ -37,6 +40,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# ZipFile, for taking single files out of an archive.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
 # Pinned so a release is reproducible and a bump is a visible commit. These are
 # the only lines in this file that should need touching.
 #
@@ -46,10 +52,9 @@ $ProgressPreference = 'SilentlyContinue'
 # hash off sqlite.org into this, it will never match). SDL publishes neither, so
 # theirs were recorded when the version was pinned, which still catches an asset
 # that changed under a tag that did not.
+# SDL3 is the VC devel zip: SDL3.lib for dentrite to link, and SDL3.dll.
 $SDL3Version      = '3.4.18'
-$SDL3Sha256       = '75c2c0fc74e7d1206aaedc22893a35887332f4f85f5c8b74fddc10d177985f2c'
-$SDL3TtfVersion   = '3.2.2'
-$SDL3TtfSha256    = '13455007029cf487c5aacaa6ff84406be78ffdbed08f933aba3668680ff245f8'
+$SDL3Sha256       = '78d84602ae616cfe26b33a73b7d3b9b6b56e8a6650e53d92c9c6ca938f747acd'
 $SDL3ImageVersion = '3.4.6'
 $SDL3ImageSha256  = 'b851a5203b3ecf928541eef6b563f7db39ec1b1732f130d9afc11050ac76c7a6'
 # curl.se's own builds. 8.11 is the floor: WebSocket support stopped being
@@ -59,6 +64,17 @@ $CurlSha256       = 'e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f2
 $SqliteYear       = '2026'
 $SqliteAmalgam    = 'sqlite-amalgamation-3530400'
 $SqliteSha256     = '1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d'
+# Sources for dentrite's tools\winlibs.d, which builds FreeType and HarfBuzz
+# static. GitHub tag archives. zlib and libpng are compiled into FreeType and
+# their versions are set by winlibs.d, so they follow the pinned dentrite.
+$FreetypeVersion  = '2.13.3'
+$FreetypeSha256   = 'a7165cb405dfce349ae64d6f59efb2567565ca8edbacbeff2a8d0e4cfa779cf5'
+$HarfbuzzVersion  = '15.2.0'
+$HarfbuzzSha256   = '5198d225b59c3d5165aa07c53f5ca7ca9e5cda2fc250b23bd77420566bb66f63'
+$ZlibVersion      = '1.4'
+$ZlibSha256       = '64f72be1b529f25bfb3f004f9a0ef8d1e51ebc36ca13fe383af1d5ee51cb7010'
+$LibpngVersion    = '1.6.59'
+$LibpngSha256     = '6fd97a1e5e2ac55cec0a538a9800a351eb3844086736291844ebd12db72ba433'
 
 $RootDir    = Split-Path -Parent $PSScriptRoot
 $BinDir     = Join-Path $Dest 'bin'
@@ -145,9 +161,8 @@ function Copy-Payload
     Copy-Item -Path $From -Destination $To -Force
 }
 
-# The SDL runtime zips are flat: the DLL alongside LICENSE.txt (zlib) and a
-# couple of markdown files. The devel zips would also bring import libraries,
-# which the default (dynamic) configuration has no use for.
+# The SDL_image runtime zip is flat: the DLL alongside LICENSE.txt (zlib) and
+# a couple of markdown files.
 function Get-Sdl
 {
     param(
@@ -166,17 +181,182 @@ function Get-Sdl
     Copy-Payload (Join-Path $dir 'LICENSE.txt') (Join-Path $LicenseDir "$Component-LICENSE.txt")
 }
 
-function Get-Sdl3Libraries
+function Get-SdlImage
 {
-    Write-Host '==> SDL3 runtime libraries...'
+    Write-Host '==> SDL3_image...'
 
-    Get-Sdl -Repo 'SDL'     -Component 'SDL3'     -Version $SDL3Version -Sha256 $SDL3Sha256
-    Get-Sdl -Repo 'SDL_ttf' -Component 'SDL3_ttf' -Version $SDL3TtfVersion -Sha256 $SDL3TtfSha256
+    # Optional: dentrite loads it at run time to decode pictures.
     # SDL3_image also carries an optional\ directory (avif, tiff, webp, and --
     # unlike SDL2_image -- libpng). Avatar and world thumbnails are PNG and
     # JPEG, and the core DLL decodes both on its own when those are absent, so
     # they are left behind rather than shipped unused.
     Get-Sdl -Repo 'SDL_image' -Component 'SDL3_image' -Version $SDL3ImageVersion -Sha256 $SDL3ImageSha256
+}
+
+# Copies $Entry, a path under the archive's top directory, out of $Zip to $To.
+function Copy-ZipEntry
+{
+    param(
+        [Parameter(Mandatory)] [string] $Zip,
+        [Parameter(Mandatory)] [string] $Entry,
+        [Parameter(Mandatory)] [string] $To
+    )
+
+    $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try
+    {
+        $top  = $archive.Entries[0].FullName.Split('/')[0]
+        $item = $archive.GetEntry("$top/$Entry")
+        if (-not $item)
+        {
+            throw "expected file missing from archive: $Zip ($top/$Entry)"
+        }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($item, $To, $true)
+    }
+    finally
+    {
+        $archive.Dispose()
+    }
+}
+
+# Package folder of dentrite in dub's cache, at the commit client\dub.sdl pins.
+# dub is only asked when it is missing, since it contacts every git remote.
+function Find-Dentrite
+{
+    $sdl = Get-Content -Path (Join-Path $RootDir 'client\dub.sdl') -Raw
+    if ($sdl -notmatch 'dependency\s+"dentrite[^"]*"[^\r\n]*version="([0-9a-f]{40})"')
+    {
+        throw 'no dentrite commit in client\dub.sdl'
+    }
+    $commit = $Matches[1]
+
+    $dubHome = if ($env:DUB_HOME) { $env:DUB_HOME } else { Join-Path $env:LOCALAPPDATA 'dub' }
+    $path    = Join-Path $dubHome "packages\dentrite\$commit\dentrite"
+    if (-not (Test-Path $path))
+    {
+        Write-Host '  dentrite not in the dub cache, fetching'
+        Push-Location $RootDir
+        try
+        {
+            & dub upgrade --missing-only
+        }
+        finally
+        {
+            Pop-Location
+        }
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw "dub upgrade failed with exit code $LASTEXITCODE"
+        }
+        if (-not (Test-Path $path))
+        {
+            throw "dentrite $commit not at $path after dub upgrade"
+        }
+    }
+    return $path
+}
+
+# dentrite links SDL3.lib, freetype.lib and harfbuzz.lib from winlibs\ in its
+# own package folder, and copies the DLLs there next to the program. FreeType
+# and HarfBuzz are built static by its tools\winlibs.d, so they ship as
+# licences only. The pinned source zips go where winlibs.d looks for its
+# downloads, so it downloads nothing.
+function Get-DentriteLibraries
+{
+    Write-Host '==> dentrite libraries...'
+
+    $sdlName = "SDL3-devel-$SDL3Version-VC.zip"
+    $sdlZip  = Get-Archive -Name $sdlName -Sha256 $SDL3Sha256 `
+        -Url "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3Version/$sdlName"
+    Copy-ZipEntry $sdlZip 'lib/x64/SDL3.dll' (Join-Path $BinDir 'SDL3.dll')
+    Copy-ZipEntry $sdlZip 'LICENSE.txt' (Join-Path $LicenseDir 'SDL3-LICENSE.txt')
+
+    # Named the way winlibs.d names its downloads.
+    $sources = @(
+        @{
+            Name = "freetype-$FreetypeVersion.zip"; Sha256 = $FreetypeSha256
+            Url  = "https://github.com/freetype/freetype/archive/refs/tags/VER-$($FreetypeVersion.Replace('.', '-')).zip"
+            Licenses = @{ 'LICENSE.TXT' = 'FreeType-LICENSE.txt'; 'docs/FTL.TXT' = 'FreeType-FTL.txt' }
+        },
+        @{
+            Name = "harfbuzz-$HarfbuzzVersion.zip"; Sha256 = $HarfbuzzSha256
+            Url  = "https://github.com/harfbuzz/harfbuzz/archive/refs/tags/$HarfbuzzVersion.zip"
+            Licenses = @{ 'COPYING' = 'HarfBuzz-COPYING.txt' }
+        },
+        @{
+            Name = "zlib-$ZlibVersion.zip"; Sha256 = $ZlibSha256
+            Url  = "https://github.com/madler/zlib/archive/refs/tags/v$ZlibVersion.zip"
+            Licenses = @{ 'LICENSE' = 'zlib-LICENSE.txt' }
+        },
+        @{
+            Name = "libpng-$LibpngVersion.zip"; Sha256 = $LibpngSha256
+            Url  = "https://github.com/pnggroup/libpng/archive/refs/tags/v$LibpngVersion.zip"
+            Licenses = @{ 'LICENSE' = 'libpng-LICENSE.txt' }
+        }
+    )
+    $zips = foreach ($source in $sources)
+    {
+        $zip = Get-Archive -Url $source.Url -Name $source.Name -Sha256 $source.Sha256
+        foreach ($entry in $source.Licenses.Keys)
+        {
+            Copy-ZipEntry $zip $entry (Join-Path $LicenseDir $source.Licenses[$entry])
+        }
+        $zip
+    }
+
+    $dentrite = Find-Dentrite
+    $winlibs  = Join-Path $dentrite 'winlibs'
+    Write-Host "  dentrite at $dentrite"
+    New-Item -ItemType Directory -Path $winlibs -Force | Out-Null
+
+    Copy-ZipEntry $sdlZip 'lib/x64/SDL3.lib' (Join-Path $winlibs 'SDL3.lib')
+    Copy-Item -Path (Join-Path $BinDir 'SDL3.dll'), (Join-Path $BinDir 'SDL3_image.dll') -Destination $winlibs -Force
+
+    $built = (Test-Path (Join-Path $winlibs 'freetype.lib')) -and (Test-Path (Join-Path $winlibs 'harfbuzz.lib'))
+    if ($built -and (-not $Force))
+    {
+        Write-Host "  keeping FreeType and HarfBuzz in $winlibs"
+        return
+    }
+
+    $src = Join-Path $winlibs 'src'
+    New-Item -ItemType Directory -Path $src -Force | Out-Null
+    Copy-Item -Path $zips -Destination $src -Force
+
+    $dc = Get-Command 'dmd', 'ldc2' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $dc)
+    {
+        throw 'no dmd or ldc2 on PATH to run winlibs.d with'
+    }
+
+    # From build\, where the compiler leaves its objects.
+    Push-Location $WorkDir
+    try
+    {
+        & $dc.Source -run (Join-Path $dentrite 'tools\winlibs.d') `
+            "--freetype=$FreetypeVersion" "--harfbuzz=$HarfbuzzVersion"
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw "winlibs.d failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally
+    {
+        Pop-Location
+    }
+
+    # Any other zip is one winlibs.d downloaded itself, unchecked: a dentrite
+    # bump moved its zlib or libpng.
+    $pinned   = $sources | ForEach-Object { $_.Name }
+    $unpinned = Get-ChildItem -Path $src -Filter '*.zip' | Where-Object { $_.Name -notin $pinned }
+    if ($unpinned)
+    {
+        throw "winlibs.d downloaded $(($unpinned | ForEach-Object { $_.Name }) -join ', '), pin it in this script"
+    }
+
+    # Objects and sources, kept out of dub's package cache, which CI caches.
+    Remove-Item -Path (Join-Path $winlibs 'obj'), $src -Recurse -Force
+    Write-Host "  built FreeType and HarfBuzz into $winlibs"
 }
 
 function Get-Curl
@@ -319,7 +499,8 @@ function Build-Sqlite
 
 New-Directories
 
-Get-Sdl3Libraries
+Get-SdlImage
+Get-DentriteLibraries
 Get-Curl
 Build-Sqlite
 

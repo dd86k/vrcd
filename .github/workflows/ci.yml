@@ -93,6 +93,16 @@ jobs:
       - name: Fetch dub packages
         run: dub upgrade --missing-only -s -v
 
+      # dentrite links SDL3, FreeType and HarfBuzz from winlibs\ in its package
+      # folder, which the dub cache above keeps once built.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packaging/deps/cache
+          key: windeps-${{ hashFiles('packaging/fetch-deps-windows.ps1') }}
+
+      - name: Fetch dependencies
+        run: ./packaging/fetch-deps-windows.ps1
+
       - name: Test client
         run: dub test :client
       - name: Test web
@@ -100,9 +110,8 @@ jobs:
       - name: Build pipehelper
         run: dub build :pipehelper --build=release
 
-      # A semantic check rather than a test run: arsd.sqlite wants an sqlite3
-      # library to link against and Windows ships none. Building one is what
-      # fetch-deps-windows.ps1 does, and package-windows below pays for it.
+      # TODO: sqlite3.lib is there since the fetch above, so this could be
+      # dub test :server, once its tests are known to pass on Windows.
       - name: Type-check server
         run: dub build :server -b syntax
 
