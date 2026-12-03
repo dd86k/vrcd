@@ -81,9 +81,11 @@ jobs:
 
       # DMD rather than LDC: LDC 1.41 on Windows fails to link with an
       # undefined PAGESIZE in core.thread.fiber (see README).
+      # NOTE: 2.114 moved Thread to core.thread.windows_impl, and a local
+      # `import core.thread : Thread` in dentrite fails to find it.
       - uses: dlang-community/setup-dlang@a6f7969b8b5dc3ff448c30f2c6749150795814f3 # v2
         with:
-          compiler: dmd-latest
+          compiler: dmd-2.113.1
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -125,7 +127,7 @@ jobs:
       # undefined PAGESIZE in core.thread.fiber (see README).
       - uses: dlang-community/setup-dlang@a6f7969b8b5dc3ff448c30f2c6749150795814f3 # v2
         with:
-          compiler: dmd-latest
+          compiler: dmd-2.113.1
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
