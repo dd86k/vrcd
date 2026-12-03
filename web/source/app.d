@@ -22,13 +22,13 @@ import ddlogger;
 import web.assets;
 import web.auth;
 import web.connection;
-import web.debugging;
 import web.hub;
 import web.images;
 import web.profiles;
 import web.state;
 
 import vrcd.badgeurl : isBadgeImageURL;
+import vrcd.debugging;
 import vrcd.promotions : PromotionRule, RULES_MAX, parseRule;
 
 /// Web front-end version.

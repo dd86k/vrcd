@@ -37,6 +37,9 @@ enum long PROTOCOL_REFRESH = 6;
 /// the only way to see somebody who is not a friend at all.
 enum long PROTOCOL_PROFILES = 7;
 
+/// Minimum server protocol version for editing your own profile (`set_profile`).
+enum long PROTOCOL_PROFILE_EDIT = 8;
+
 /// Minimum server protocol version for filtered inventory listings
 /// (`get_inventory` with `types`/`not_flags`), which is how the exclusive
 /// stickers and emoji are told apart from the props in the Items section.
@@ -398,6 +401,15 @@ class ServerConnection
         sendMessage(JSONValue([
             "type": JSONValue("get_promotions"),
         ]));
+    }
+
+    /// Change your own profile with `edit`, a `set_profile` message carrying only the fields to change. Server
+    /// replies with `set_profile_result`. Requires PROTOCOL_PROFILE_EDIT.
+    void sendSetProfile(JSONValue edit)
+    {
+        logDebugging("sendSetProfile: %s", edit.object.keys);
+        edit["type"] = JSONValue("set_profile");
+        sendMessage(edit);
     }
 
     /// Replace the whole rule set. The server broadcasts `promotions` to

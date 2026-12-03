@@ -226,9 +226,16 @@ void cmdRun(ref Config config)
         if (tlsCtx)
             apiServer.setTLS(tlsCtx, config.tlsPort, config.tlsOnly);
         applyScenario(scenario, apiServer, store, start);
+        if (scenario.signIn.length > 0)
+        {
+            delegator = new AuthDelegator();
+            apiServer.setAuthDelegator(delegator);
+        }
         apiServer.start();
         announceStarted();
         logInfo("Mock: serving '%s', VRChat is not contacted", config.mockPath);
+        if (delegator)
+            startMockSignIn(delegator, scenario.signIn);
 
         startLiveEvents(scenario.live, start, (VRCEvent event) {
             ingestEvent(event, apiServer, store, null, null);

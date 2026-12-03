@@ -9,6 +9,7 @@ docs/
 # Embedded server, copied beside the client
 /client/vrcd_server
 /client/vrcd-client-test-application
+/client/vrcd-client-test-dentrite
 /web/vrcd_web
 /web/web
 /web/vrcd-web-test-application

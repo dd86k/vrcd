@@ -93,6 +93,19 @@
             "location": "private",
             "isFriend": false,
             "friendRequestStatus": "incoming"
+        },
+        {
+            "id": "usr_00000000-0000-4000-8000-000000000098",
+            "displayName": "Loud Neighbor",
+            "status": "active",
+            "statusDescription": "mic check",
+            "tags": [ "system_trust_known", "language_eng" ],
+            "date_joined": "2024-02-11",
+            "last_platform": "standalonewindows",
+            "state": "online",
+            "location": "private",
+            "isFriend": false,
+            "friendRequestStatus": ""
         }
     ],
     "moderations": [
@@ -228,6 +241,29 @@
           "imageUrl": "https://api.vrchat.cloud/api/1/file/file_00000000-0000-4000-8000-000000000f0e/1/file" }
     ],
     "notificationsV2": [
+        {
+            "id": "not_00000000-0000-4000-8000-000000000005",
+            "type": "boop",
+            "senderUserId": "usr_00000000-0000-4000-8000-000000000002",
+            "title": "Bramble booped you!",
+            "message": "",
+            "canDelete": true,
+            "createdAt": "2026-11-06T12:20:00.000Z",
+            "responses": [
+                {
+                    "type": "boop",
+                    "text": "Boop back",
+                    "icon": "reply",
+                    "data": ""
+                },
+                {
+                    "type": "delete",
+                    "text": "Delete",
+                    "icon": "delete",
+                    "data": ""
+                }
+            ]
+        },
         {
             "id": "not_00000000-0000-4000-8000-000000000004",
             "type": "group.announcement",

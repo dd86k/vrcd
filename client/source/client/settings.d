@@ -56,6 +56,14 @@ struct Profile
     long eventsEpoch;
 }
 
+/// Feed table column as laid out by the user, named by `id` so columns can be added or renamed.
+struct FeedColumn
+{
+    string id;   /// stable column name
+    float width; /// logical pixels
+    bool shown;  /// false when hidden from the header menu
+}
+
 /// Persistent application settings, saved as JSON.
 ///
 /// Split deliberately: connections live in `profiles`, everything else is an
@@ -67,6 +75,8 @@ struct Settings
     size_t activeProfile;
 
     string fontPath;
+    int fontFace;       /// face of `fontPath` in a collection, or a variable font's named instance
+    string fontFamily;  /// family of `fontPath`, its bold face found by this name
     float fontSize = 16.0f;
     float feedPageSize = 25.0f;
 
@@ -90,6 +100,8 @@ struct Settings
     // Feed tab filter (which event types appear in the feed list).
     bool[feedEventLabels.length] feedEventVisible = feedEventDefaultVisible;
     bool feedShowSelfEvents;
+    // Feed table columns, left to right then hidden ones. Empty for the default layout.
+    FeedColumn[] feedColumns;
 
     // Inbox draws newest first (stored oldest first either way).
     bool inboxNewestFirst;
@@ -268,6 +280,12 @@ Settings loadSettings()
         if (const(JSONValue) *jfont_path = "font_path" in json)
             if (jfont_path.type == JSONType.string)
                 s.fontPath = jfont_path.str;
+        if (const(JSONValue) *jfont_face = "font_face" in json)
+            if (jfont_face.type == JSONType.integer)
+                s.fontFace = cast(int) jfont_face.integer;
+        if (const(JSONValue) *jfont_family = "font_family" in json)
+            if (jfont_family.type == JSONType.string)
+                s.fontFamily = jfont_family.str;
         if (const(JSONValue) *jfont_size = "font_size" in json)
         {
             if (jfont_size.type == JSONType.float_)
@@ -359,6 +377,11 @@ Settings loadSettings()
         if (const(JSONValue) *jfeed_show_self_events = "feed_show_self_events" in json)
             if (jfeed_show_self_events.type == JSONType.true_)
                 s.feedShowSelfEvents = true;
+        if (const(JSONValue) *jfeed_columns = "feed_columns" in json)
+            if (jfeed_columns.type == JSONType.array)
+                foreach (ref const(JSONValue) jc; jfeed_columns.array)
+                    if (jc.type == JSONType.object)
+                        s.feedColumns ~= feedColumnFromJSON(jc);
         if (const(JSONValue) *jinbox_newest_first = "inbox_newest_first" in json)
             s.inboxNewestFirst = jinbox_newest_first.type == JSONType.true_;
     }
@@ -372,6 +395,25 @@ Settings loadSettings()
         s.profiles.length, s.activeProfile, s.active().embeddedServer,
         s.active().host, s.active().port, s.active().lastEventId);
     return s;
+}
+
+/// Feed column from its saved object `j`, shown at 120 pixels where a key is missing.
+private FeedColumn feedColumnFromJSON(ref const(JSONValue) j)
+{
+    FeedColumn c = FeedColumn(null, 120, true);
+    if (const(JSONValue) *jid = "id" in j)
+        if (jid.type == JSONType.string)
+            c.id = jid.str;
+    if (const(JSONValue) *jwidth = "width" in j)
+    {
+        if (jwidth.type == JSONType.float_)
+            c.width = cast(float) jwidth.floating;
+        else if (jwidth.type == JSONType.integer)
+            c.width = cast(float) jwidth.integer;
+    }
+    if (const(JSONValue) *jshown = "shown" in j)
+        c.shown = jshown.type != JSONType.false_;
+    return c;
 }
 
 /// Save settings to disk.
@@ -395,6 +437,8 @@ void saveSettings(Settings s)
         json["profiles"] = profileArr;
         json["active_profile"] = cast(long) s.activeProfile;
         json["font_path"] = s.fontPath;
+        json["font_face"] = s.fontFace;
+        json["font_family"] = s.fontFamily;
         json["font_size"] = s.fontSize;
         json["feed_page_size"] = s.feedPageSize;
 
@@ -418,6 +462,11 @@ void saveSettings(Settings s)
         json["feed_event_visible"] = feedArr;
         json["insert_picture_metadata"] = s.insertPictureMetadata;
         json["feed_show_self_events"] = s.feedShowSelfEvents;
+        JSONValue[] columnArr;
+        foreach (ref const(FeedColumn) c; s.feedColumns)
+            columnArr ~= JSONValue(["id": JSONValue(c.id), "width": JSONValue(c.width), "shown": JSONValue(c.shown)]);
+        if (columnArr.length > 0)
+            json["feed_columns"] = columnArr;
         json["inbox_newest_first"] = s.inboxNewestFirst;
         json["tray"] = s.tray;
 

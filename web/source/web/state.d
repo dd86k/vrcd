@@ -13,12 +13,12 @@ module web.state;
 
 import std.json;
 
+import vrcd.debugging;
 import vrcd.friends;
 import vrcd.notifications;
 import vrcd.promotions;
 import vrcd.events : feedEventIndex, feedEventLabels;
 import web.connection;
-import web.debugging;
 
 /// Build the state snapshot broadcast to browsers and served by /api/state.
 string buildStateJSON(ServerLink link)

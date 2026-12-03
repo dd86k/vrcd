@@ -135,7 +135,7 @@ EOF
 case "${TARGET}" in
     client|all)
         build_deb client vrcd_client \
-            "libc6, libsdl3-0, libsdl3-image0, libsdl3-ttf0, libcurl4" \
+            "libc6, libsdl3-0, libsdl3-image0, libfreetype6, libharfbuzz0b, libcurl4" \
             --build=release
         ;;
 esac

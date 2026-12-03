@@ -1,31 +1,31 @@
 /// Fake notifications, for working on the inbox without waiting for VRChat.
+/// Shared by both front-ends, so they offer the same catalogue.
 ///
-/// The inbox is the hardest part of this front-end to develop against. A
+/// The inbox is the hardest part of a front-end to develop against. A
 /// friend request arrives when somebody sends one; a group announcement when a
 /// group makes one; a queue-ready when a queue clears. None of them can be
 /// summoned, several cannot be un-answered, and the ones that draw the most
 /// unusual rows are the rarest. So working on that screen means either waiting
-/// on other people or editing state into the page by hand.
+/// on other people or editing state in by hand.
 ///
 /// This puts a synthetic one in the inbox instead. It travels the same path as
-/// a real one -- into the link's inbox, out in the state snapshot, drawn by the
-/// same `notifyCard` -- so what appears on screen is what a real one would look
-/// like, and answering it exercises the same buttons.
+/// a real one -- into the link's inbox, then drawn by the same card renderer --
+/// so what appears on screen is what a real one would look like, and
+/// answering it exercises the same buttons.
 ///
-/// The catalogue covers every shape `notifyCard` can draw, because the point is
+/// The catalogue covers every shape a card can take, because the point is
 /// to see the unusual ones: a v1 type from the table, a v1 type that answers by
 /// joining, a v1 type that cannot be answered at all, a boop (whose reply opens a
 /// picker), a v2 type carrying its own buttons, a v2 type carrying none, one
 /// VRChat says it will clear itself (so no buttons at all), and one of a type
 /// nobody has written code for.
 ///
-/// Off unless asked for: `--debug`, or `VRCD_WEB_DEBUG` in the environment.
-/// With it off none of this is reachable -- the route is not registered, the
-/// snapshot carries no `debug` key, and the page draws no chip.
+/// Off unless a front-end is started with `--debug`. With it off none of this
+/// is reachable.
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear
-module web.debugging;
+module vrcd.debugging;
 
 import std.conv : to;
 import std.datetime : Clock;
@@ -159,19 +159,19 @@ bool isDebugNotification(string id)
     return startsWith(id, DEBUG_ID_PREFIX);
 }
 
-/// One entry in the catalogue: what the page draws a button for, and what
+/// One entry in the catalogue: what a front-end draws a button for, and what
 /// pressing it makes.
 struct DebugFake
 {
-    /// Sent back as the action on `POST /api/debug`.
+    /// What a front-end asks for it by.
     string action;
-    /// Button label on the page.
+    /// Button label.
     string label;
     /// One line under it, saying what the row it makes is for.
     string hint;
 }
 
-/// Every fake on offer, in the order the page shows them.
+/// Every fake on offer, in the order they are shown.
 ///
 /// The friend request is first because it is the one worth having: it is the
 /// row with two buttons where the wrong one is an accept, and the only row

@@ -22,6 +22,7 @@ import std.json;
 import ddlogger;
 
 import server.api;
+import server.authdelegate : AuthDelegator, AuthRequest, AuthRequestKind, AuthResponse;
 import server.content : ImageResult, InventoryFilter, isImageTag, isValidFileId,
     passesFilter, sniffImageMime, trimFile, trimInventoryItem, trimPrint;
 import server.database;
@@ -61,6 +62,8 @@ struct MockEvent
 ///   `isArchived` only shows under the archive.
 /// - `images`: folder of pictures named `<file id>.png`, relative to the file
 /// - `events`: `{"at": "-5m", "type": "friend-online", "content": {...}}`
+/// - `signIn`: 2FA method a delegated sign-in asks for after the credentials,
+///   "totp", "otp" or "emailOtp". Absent means already signed in.
 ///
 /// An event at or before zero is history, stored as is. One after zero is
 /// sent live at that time through the same path as a VRChat event, so it
@@ -89,6 +92,8 @@ struct MockScenario
     MockEvent[] history;
     /// Soonest first.
     MockEvent[] live;
+    /// 2FA method of the delegated sign-in, or null for none.
+    string signIn;
 }
 
 /// Read and check the scenario at `path`. Throws with a message naming the
@@ -193,6 +198,13 @@ MockScenario loadScenario(string path)
             s.history ~= e;
     }
 
+    if (const(JSONValue)* v = "signIn" in root)
+    {
+        if (v.type != JSONType.string || (v.str != "totp" && v.str != "otp" && v.str != "emailOtp"))
+            throw new Exception("'signIn' is not \"totp\", \"otp\" or \"emailOtp\"");
+        s.signIn = v.str;
+    }
+
     // Stable, so events at the same time keep their file order.
     sort!((a, b) => a.offset < b.offset, SwapStrategy.stable)(s.history);
     sort!((a, b) => a.offset < b.offset, SwapStrategy.stable)(s.live);
@@ -264,6 +276,42 @@ void startLiveEvents(MockEvent[] live, SysTime start, void delegate(VRCEvent) in
             logInfo("Mock: live %s", e.type);
             ingest(makeEvent(e, start + e.offset));
         }
+    });
+    t.isDaemon = true;
+    t.start();
+}
+
+/// Ask the front-ends through `d` for credentials, then a `method` 2FA code,
+/// on a background thread. The password "wrong" and a code that is not six
+/// digits are refused with VRChat's retry errors, the rest is accepted.
+/// Cancelling stops the asking.
+void startMockSignIn(AuthDelegator d, string method)
+{
+    import std.algorithm.searching : all;
+    import std.ascii : isDigit;
+
+    Thread t = new Thread({
+        string error;
+        for (;;)
+        {
+            AuthResponse r = d.requestFromClient(AuthRequest(AuthRequestKind.credentials, null, error));
+            if (r.cancelled)
+                return logInfo("Mock: sign-in cancelled");
+            if (r.username.length > 0 && r.password != "wrong")
+                break;
+            error = "Invalid Username/Email or Password";
+        }
+        error = null;
+        for (;;)
+        {
+            AuthResponse r = d.requestFromClient(AuthRequest(AuthRequestKind.twoFactor, method, error));
+            if (r.cancelled)
+                return logInfo("Mock: sign-in cancelled");
+            if (r.code.length == 6 && r.code.all!isDigit)
+                break;
+            error = "Invalid code, try again";
+        }
+        logInfo("Mock: signed in");
     });
     t.isDaemon = true;
     t.start();

@@ -1993,12 +1993,14 @@ private class ClientHandler
             token = v.str;
         if (trusted || server.sharedSecret.length == 0 || token == server.sharedSecret)
         {
-            authenticated = true;
             JSONValue resp = JSONValue([
                 "type": JSONValue("auth_ok"),
                 "server_version": JSONValue(PROTOCOL_VERSION),
             ]);
             sendLine(resp.toString() ~ "\n");
+            // After auth_ok: broadcasts go to authenticated clients, and one
+            // landing first would answer the handshake in its place.
+            authenticated = true;
             // Send current status immediately after auth.
             sendLine(server.buildStatusMessage().toString() ~ "\n");
             // Send self snapshot so the client knows its own status/description.
@@ -2563,7 +2565,14 @@ private class ClientHandler
 
         if (server.httpClient is null || server.apiMutex is null)
         {
-            sendError(server.noClientError());
+            // A result rather than an error, so the front-end releases the row it holds pending.
+            sendLine(JSONValue([
+                "type": JSONValue("notification_action_result"),
+                "notification_id": JSONValue(notifId),
+                "action": JSONValue(action),
+                "success": JSONValue(false),
+                "error": JSONValue(server.noClientError()),
+            ]).toString() ~ "\n");
             return;
         }
 

@@ -1,8 +1,9 @@
 #!/bin/bash
 # package-appimage.sh: Build and package vrcd client (with server) as an AppImage
 # Usage: [DC=COMPILER] ./package-appimage.sh [-c COMPILER]
-# Needs: appimagetool, linuxdeploy, and the SDL3 development libraries
-#        (libsdl3-dev, libsdl3-ttf-dev, libsdl3-image-dev)
+# Needs: appimagetool, linuxdeploy, and the SDL3, FreeType and HarfBuzz
+#        development libraries (libsdl3-dev, libfreetype-dev, libharfbuzz-dev)
+#        Bundles SDL3_image when installed (libsdl3-image0)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,21 +56,16 @@ WORKDIR="$(mktemp -d /tmp/vrcd-appimage.XXXXXX)"
 APPDIR="${WORKDIR}/vrcd-client.AppDir"
 trap 'rm -rf "${WORKDIR}"' EXIT
 
-echo "==> Building vrcd client (release, static configuration)..."
+echo "==> Building vrcd client (release)..."
 DUB_COMPILER_ARG=()
 if [[ -n "${COMPILER}" ]]; then
     DUB_COMPILER_ARG=(--compiler="${COMPILER}")
     echo "    compiler: ${COMPILER}"
 fi
-# The "static" configuration is what makes an AppImage of this buildable at
-# all: bindbc-sdl binds SDL3 at link time, so libSDL3, libSDL3_ttf, and
-# libSDL3_image become DT_NEEDED entries that linuxdeploy resolves and bundles
-# on its own, along with what they in turn need. Under the default
-# configuration they are dlopen'd, invisible to ldd, and every one of them
-# (and every transitive dependency) has to be named by hand.
-#
-# Needs the SDL3 development libraries on the build host:
-#   apt install libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev
+# dentrite links SDL3, FreeType and HarfBuzz, so they are DT_NEEDED entries
+# linuxdeploy resolves and bundles on its own, along with what they in turn
+# need. SDL3_image is dlopen'd for pictures other than PNG, so it is named by
+# hand below.
 
 # The client embeds the Windows build of :pipehelper ("Open in VRChat" on
 # Linux) when pipehelper/build.sh has run first.
@@ -77,7 +73,7 @@ if [[ ! -f "${SCRIPT_DIR}/pipehelper/vrcd-pipehelper.exe" ]]; then
     echo "warning: pipehelper/vrcd-pipehelper.exe not found, run pipehelper/build.sh," >&2
     echo "         \"Open in VRChat\" IPC will fall back to self-invite" >&2
 fi
-dub build :client -c static --build=release "${DUB_COMPILER_ARG[@]}"
+dub build :client --build=release "${DUB_COMPILER_ARG[@]}"
 
 # The server rides along for "Use local server", which looks beside the client
 # first. Default configuration, unlike the client: libcurl is dlopen'd from the
@@ -99,8 +95,16 @@ cp "${META_DIR}/${APP_ID}.png" "${APPDIR}/${APP_ID}.png"
 cp "${META_DIR}/${APP_ID}.metainfo.xml" "${APPDIR}/usr/share/metainfo/${APP_ID}.appdata.xml"
 
 echo "==> Bundling libraries with linuxdeploy..."
+EXTRA_LIBS=()
+SDL_IMAGE="$(ldconfig -p | awk '/libSDL3_image\.so\.0 / { print $NF; exit }')"
+if [[ -n "${SDL_IMAGE}" ]]; then
+    EXTRA_LIBS=(--library "${SDL_IMAGE}")
+else
+    echo "warning: SDL3_image not found, pictures other than PNG will not load" >&2
+fi
 run_tool linuxdeploy \
     --appdir "${APPDIR}" \
+    "${EXTRA_LIBS[@]}" \
     --executable "${APPDIR}/usr/bin/vrcd_client" \
     --executable "${APPDIR}/usr/bin/vrcd_server" \
     --desktop-file "${APPDIR}/${APP_ID}.desktop" \
@@ -108,7 +112,7 @@ run_tool linuxdeploy \
 
 # Fail loudly rather than shipping an AppImage that dies on a missing SDL3:
 # linuxdeploy reports a library it could not deploy as a warning and carries on.
-for lib in libSDL3 libSDL3_ttf libSDL3_image libsqlite3; do
+for lib in libSDL3 libsqlite3; do
     if ! compgen -G "${APPDIR}/usr/lib/${lib}.so*" >/dev/null; then
         echo "error: ${lib} was not bundled into the AppDir" >&2
         exit 1

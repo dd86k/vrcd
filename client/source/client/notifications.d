@@ -108,7 +108,7 @@ static assert(() {
 }(), "feedFilterSections must cover every feedEventLabels entry exactly once");
 
 /// Event types that can trigger VR notifications.
-/// Order matches notifyEventFilter arrays in Settings and AppState.
+/// Order matches the notifyEventFilter array in Settings.
 immutable string[] notifyEventLabels = [
     "Online",
     "Offline",

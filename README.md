@@ -149,7 +149,7 @@ Needs a D compiler with front-end version 2.104 (DMD >=2.104, GDC >=14, LDC >=1.
 See each component's README for dependencies, configuration, and architecture details.
 
 In short:
-- Client needs SDL3 libraries (SDL3, SDL3_ttf, SDL3_image), and optionally OpenSSL. They are loaded at run time by default, and only needed at build time with `dub build :client -c static`.
+- Client needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :client -c static` links SDL3 in.
 - Server needs the sqlite library, and optionally OpenSSL. libcurl is loaded at run time by default, and only needed at build time with `dub build :server -c static`.
 
 ```bash
@@ -187,10 +187,10 @@ change something there answers "Read-only in mock".
 # Every client page as a PNG under ./screenshots/ (builds first, -n skips that)
 tools/screenshots.sh
 # Only some pages, named or not
-tools/screenshots.sh feed inbox=notifications tools:groupList
+tools/screenshots.sh feed inbox tools:groups
 # Refresh the README pictures
 tools/screenshots.sh -o packaging/flatpak/screenshots 1-main=feed 2-online=online \
-    3-inbox=notifications 4-stuff=inventory:gallery 5-tools=tools 6-profile=profile \
+    3-inbox=inbox 4-stuff=stuff:gallery 5-tools=tools 6-profile=profile \
     7-user=user:usr_00000000-0000-4000-8000-000000000001 \
     8-group=group:grp_00000000-0000-4000-8000-0000000000d1
 
@@ -207,11 +207,13 @@ Client options for this:
   scenario's `now`.
 - `--log-replay FILE`: read a VRChat log as new lines once caught up, instead
   of watching the real ones.
-- `--page TARGET`: open on a tab (`feed`, `online`, `notifications`,
-  `inventory`, `tools`, `profile`, `settings`), a sub-page
-  (`inventory:prints`, `tools:muteList`), `user:ID` or `group:ID`.
+- `--page TARGET`: open on a tab (`feed`, `online`, `inbox`, `profile`,
+  `stuff`, `tools`, `settings`), a section (`stuff:prints`, `tools:muted`),
+  `user:ID`, `group:ID` or `announcement:ID`.
 - `--screenshot FILE.png`, `--size WxH`, `--screenshot-delay MS`: save one
   frame once caught up, then quit. The window is hidden and drawn at scale 1.
+- `--script STEPS`: input played before the screenshot, such as
+  `click:300,240;wait:5`. `--help` lists the steps.
 
 Times are drawn in the local time zone, so set `TZ=UTC` for repeatable
 pictures (the script does).
@@ -224,10 +226,15 @@ own shapes for `self`, `friends`, `users`, `notifications`, `groups`,
 `now` (`"at": "-5m"` is history, `"+10s"` arrives live). Pictures are
 `server/mock/images/<file id>.png`, linked from the data by VRChat image URLs.
 
+[server/mock/signin.json](server/mock/signin.json) is a scenario with nothing
+but a delegated sign-in (`signIn`): credentials, then a 2FA code. It refuses
+the password `wrong` and any code that is not six digits, so the retry errors
+show too.
+
 ### Packaging
 
 ```bash
-./packaging/package-appimage.sh   # client AppImage, with the server (client builds with -c static), host arch
+./packaging/package-appimage.sh   # client AppImage, with the server, host arch
 ./packaging/package-deb.sh all    # client and server .deb
 ./packaging/package-deb.sh --static server # Package server as static build
 ```

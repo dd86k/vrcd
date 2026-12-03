@@ -116,7 +116,35 @@ size_t feedEventIndex(string rawType)
     return size_t.max;
 }
 
-void extractEventFields(string eventType, JSONValue msg, out string user, out string detail)
+/// True when event `msg` of `eventType` is about the signed-in account, not a friend.
+bool isSelfEvent(string eventType, JSONValue msg)
+{
+    switch (eventType)
+    {
+    case "user-update", "user-location", "user-badge-assigned", "user-badge-unassigned":
+        return true;
+    case "avatar-change", "profile-change":
+        // The server marks its own synthetics, these two are made for friends too.
+        if (const(JSONValue)* content = "content" in msg)
+            if (content.type == JSONType.object)
+                if (const(JSONValue)* v = "isSelf" in *content)
+                    return v.type == JSONType.true_;
+        return false;
+    default:
+        return false;
+    }
+}
+
+unittest
+{
+    assert(isSelfEvent("user-location", JSONValue.init));
+    assert(isSelfEvent("avatar-change", parseJSON(`{"content":{"isSelf":true}}`)));
+    assert(isSelfEvent("avatar-change", parseJSON(`{"content":{"isSelf":false}}`)) == false);
+    assert(isSelfEvent("friend-online", parseJSON(`{"content":{"isSelf":true}}`)) == false);
+}
+
+void extractEventFields(
+string eventType, JSONValue msg, out string user, out string detail)
 {
     if ("content" !in msg)
         return;

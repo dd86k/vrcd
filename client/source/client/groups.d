@@ -54,14 +54,6 @@ struct GroupProfile
     string[] roles;          /// Role names
 }
 
-/// A member-side group action queued by the UI, drained by gui.d.
-struct GroupAction
-{
-    string groupId;
-    string action; /// represent, unrepresent, subscribe, unsubscribe, visibility, join, cancel_request, leave
-    string value;  /// Visibility for `visibility`
-}
-
 /// A group's current announcement (`group_announcement` message). All empty
 /// when the group has none.
 struct GroupAnnouncement
@@ -274,4 +266,21 @@ unittest
 
     JSONValue none = parseJSON(`{}`);
     assert(parseGroupAnnouncement(none).id.length == 0);
+}
+
+/// Feed wording for a group action that went through, `membership` the status it left.
+string groupActionLabel(string action, string membership)
+{
+    switch (action)
+    {
+        case "represent":      return "Representing";
+        case "unrepresent":    return "Stopped representing";
+        case "subscribe":      return "Announcements on";
+        case "unsubscribe":    return "Announcements off";
+        case "visibility":     return "Group visibility changed";
+        case "join":           return membership == "requested" ? "Requested to join" : "Joined group";
+        case "cancel_request": return "Join request cancelled";
+        case "leave":          return "Left group";
+        default:               return "Group action";
+    }
 }

@@ -17,17 +17,19 @@ concurrency:
 jobs:
   test-linux:
     name: Test (Linux)
-    runs-on: ubuntu-24.04
+    # libsdl3-dev exists no earlier than Ubuntu 25.04, and the client links SDL3.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # libsqlite3-dev is needed under every configuration: arsd-official:sqlite
-      # links against it. libcurl and SDL3 are loaded at run time by the default
-      # configurations, so neither is a build dependency here.
+      # links against it. The client links SDL3, FreeType and HarfBuzz through
+      # dentrite. libcurl is loaded at run time by the default configuration, so
+      # it is not a build dependency here.
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsqlite3-dev
+          sudo apt-get install -y libsqlite3-dev libsdl3-dev libfreetype-dev libharfbuzz-dev
 
       - uses: dlang-community/setup-dlang@a6f7969b8b5dc3ff448c30f2c6749150795814f3 # v2
         with:
@@ -160,20 +162,19 @@ jobs:
     # 26.04, and this sets the floor the AppImage can run on: it links glibc
     # from the image it was built on, so the oldest usable runner used to be
     # what this was pinned to (22.04, glibc 2.35). libsdl3-dev exists no
-    # earlier than Ubuntu 25.04, and the AppImage needs it because it builds
-    # -c static, so the floor moves to this image's glibc with the SDL3 port.
+    # earlier than Ubuntu 25.04, and the client links SDL3, so the floor moves
+    # to this image's glibc with the SDL3 port.
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The AppImage builds the client under -c static, which links SDL3 at
-      # build time and so needs the development packages. The .deb builds it
-      # under the default configuration, which does not.
+      # The client links SDL3, FreeType and HarfBuzz through dentrite.
+      # libsdl3-image-dev brings the SDL3_image the AppImage bundles.
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev libsqlite3-dev \
+            libsdl3-dev libfreetype-dev libharfbuzz-dev libsdl3-image-dev libsqlite3-dev \
             patchelf desktop-file-utils file lld
 
       - uses: dlang-community/setup-dlang@a6f7969b8b5dc3ff448c30f2c6749150795814f3 # v2

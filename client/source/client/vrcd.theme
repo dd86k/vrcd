@@ -1,0 +1,525 @@
+# vrcd prototype theme. Built in, --theme FILE loads another (Ctrl+R reloads).
+# Sizes are large on purpose: the client is used from VR with a laser pointer.
+
+[palette]
+gray.950 = #111113
+gray.900 = #17171a
+gray.850 = #1c1c20
+gray.800 = #222227
+gray.750 = #29292f
+gray.700 = #323239
+gray.600 = #43434c
+gray.500 = #5a5a64
+gray.400 = #7d7d88
+gray.300 = #a3a3ad
+gray.200 = #d2d2d8
+gray.100 = #ececf0
+blue.400 = #6aa5ff
+blue.500 = #3b82f6
+blue.600 = #2f6bd6
+blue.700 = #2558b0
+red.400 = #f47a7a
+red.800 = #4c292c
+red.900 = #3b2224
+amber.400 = #f2b950
+orange.400 = #f59e4c
+green.400 = #5ad08a
+teal.400 = #36d7c0
+purple.400 = #b48cf0
+white = #ffffff
+
+[window]
+background = gray.900
+
+[text]
+color = gray.200
+size = 17
+
+[text.muted]
+color = gray.400
+
+[text.strong]
+font = uiStrong
+color = gray.100
+
+[text.mono]
+font = mono
+size = 15
+
+[text.monoMuted]
+font = mono
+size = 15
+color = gray.400
+
+[text.heading]
+font = uiStrong
+size = 15
+color = gray.300
+
+[text.title]
+font = uiStrong
+size = 22
+color = gray.100
+
+# Initials on a face disc, dark on its light hue.
+[text.face]
+font = uiStrong
+size = 15
+color = #10101a
+
+[text.faceLarge]
+font = uiStrong
+size = 32
+color = #10101a
+
+# Profile page.
+[text.hero]
+font = uiStrong
+size = 32
+color = gray.100
+
+[text.faceHero]
+font = uiStrong
+size = 56
+color = #10101a
+
+[text.caption]
+font = uiStrong
+size = 13
+color = gray.400
+
+[panel.hero]
+fill = gray.850
+radius = 8
+
+[panel.banner]
+fill = blue.700
+radius = 8
+
+[panel.faceRing]
+fill = gray.850
+radius = 90
+padX = 6
+padY = 6
+
+[panel.fact]
+fill = gray.850
+radius = 8
+padX = 16
+padY = 12
+
+[text.accent]
+color = blue.400
+
+[text.error]
+color = red.400
+
+[text.warn]
+color = amber.400
+
+# VRChat statuses, declared in views.d.
+[text.joinMe]
+font = uiStrong
+color = blue.400
+
+[text.active]
+font = uiStrong
+color = green.400
+
+[text.askMe]
+font = uiStrong
+color = orange.400
+
+[text.busy]
+font = uiStrong
+color = red.400
+
+[text.offline]
+font = uiStrong
+color = gray.500
+
+# Status dots, same names.
+[panel.joinMe]
+fill = blue.400
+radius = 10
+
+[panel.active]
+fill = green.400
+radius = 10
+
+[panel.askMe]
+fill = orange.400
+radius = 10
+
+[panel.busy]
+fill = red.400
+radius = 10
+
+[panel.offline]
+fill = gray.500
+radius = 10
+
+[button]
+fill = gray.700
+fillHover = gray.600
+fillPressed = gray.750
+fillDisabled = gray.800
+text = gray.100
+textDisabled = gray.500
+focus = blue.500
+radius = 8
+padX = 24
+padY = 14
+size = 18
+minWidth = 120
+
+[button.primary]
+fill = blue.600
+fillHover = blue.500
+fillPressed = blue.700
+text = white
+
+[button.danger]
+fill = red.900
+fillHover = red.800
+fillPressed = red.900
+text = red.400
+
+# Page buttons under the top bar.
+[panel.nav]
+bottomLine = gray.750
+
+[panel.navMark]
+fill = blue.500
+
+[text.nav]
+font = uiStrong
+size = 18
+color = gray.400
+
+[text.navActive]
+font = uiStrong
+size = 18
+color = gray.100
+
+[text.navIcon]
+color = blue.400
+
+# Unread count over the INBOX page button.
+[panel.badge]
+fill = red.400
+radius = 11
+padX = 7
+padY = 1
+
+[text.badge]
+font = uiStrong
+size = 14
+color = gray.950
+
+[textbox]
+fill = gray.950
+fillFocus = gray.950
+fillDisabled = gray.850
+border = gray.600
+borderFocus = blue.500
+text = gray.100
+textDisabled = gray.500
+placeholder = gray.500
+selection = blue.700
+radius = 6
+padX = 12
+padY = 10
+size = 17
+
+# Combo box lists and other menus, big enough to point at from VR.
+[menu]
+padX = 12
+padY = 10
+size = 17
+
+[textarea]
+fill = gray.950
+fillFocus = gray.950
+fillDisabled = gray.850
+border = gray.600
+borderFocus = blue.500
+text = gray.100
+textDisabled = gray.500
+placeholder = gray.500
+selection = blue.700
+radius = 6
+padX = 12
+padY = 10
+size = 17
+
+[checkbox]
+box = gray.950
+boxHover = gray.800
+border = gray.500
+checked = blue.600
+checkedHover = blue.500
+boxDisabled = gray.850
+text = gray.200
+textDisabled = gray.500
+focus = blue.500
+boxSize = 24
+radius = 5
+gap = 12
+size = 17
+
+[slider]
+track = gray.700
+fill = blue.600
+thumb = gray.100
+thumbHover = white
+trackDisabled = gray.800
+fillDisabled = gray.600
+thumbDisabled = gray.500
+focus = blue.500
+trackHeight = 6
+thumbSize = 28
+minWidth = 240
+
+# Sign-in prompts.
+[dialog]
+fill = gray.800
+border = gray.600
+title = gray.100
+radius = 10
+padX = 24
+padY = 20
+size = 18
+
+[list]
+rowHover = #ffffff0a
+rowSelected = #3b82f62e
+selectedBar = blue.500
+focus = blue.500
+padX = 16
+padY = 10
+
+# Section strip atop TOOLS.
+[tabs]
+line = gray.750
+tabHover = #ffffff0a
+text = gray.400
+textHover = gray.200
+textActive = gray.100
+accent = blue.500
+focus = blue.500
+padX = 24
+padY = 14
+accentHeight = 3
+font = uiStrong
+size = 18
+
+# Feed table, row backgrounds from [list].
+[table]
+header = gray.850
+headerHover = gray.800
+headerText = gray.300
+line = gray.750
+arrow = gray.400
+drop = blue.500
+focus = blue.500
+padX = 8
+padY = 4
+headerPadY = 6
+size = 14
+
+# Line between a list and the pane beside it, grabbed wide for a laser pointer.
+[divider]
+line = gray.750
+lineHover = blue.500
+knob = blue.500
+grip = white
+focus = blue.400
+hoverThickness = 3
+grab = 20
+knobSize = 28
+
+# Self and link state along the bottom.
+[panel.status]
+fill = gray.800
+topLine = gray.950
+padX = 16
+padY = 8
+
+# Line above the feed.
+[panel.header]
+bottomLine = gray.750
+padX = 16
+padY = 8
+
+# Bar under a list, the header turned over.
+[panel.footer]
+fill = gray.850
+topLine = gray.750
+padX = 16
+padY = 8
+
+# Roster instance heading.
+[panel.group]
+fill = gray.850
+topLine = gray.700
+
+[panel.pane]
+fill = gray.850
+radius = 8
+padX = 16
+padY = 14
+
+[scroll]
+thumb = #ffffff30
+thumbHover = #ffffff50
+width = 16
+wheelStep = 96
+
+[separator]
+color = gray.700
+
+# Inbox entries: a spine by notification family, and square icon buttons.
+[panel.card]
+bottomLine = gray.750
+
+[panel.spineFriend]
+fill = green.400
+
+[panel.spineInvite]
+fill = blue.400
+
+[panel.spineEnding]
+fill = red.400
+
+[panel.spineTalk]
+fill = amber.400
+
+[panel.spineRule]
+fill = teal.400
+
+[panel.spineGroup]
+fill = purple.400
+
+[panel.spineOther]
+fill = gray.500
+
+[button.action]
+padX = 16
+padY = 16
+iconSize = 32
+minWidth = 0
+
+[button.actionYes]
+padX = 16
+padY = 16
+iconSize = 32
+minWidth = 0
+icon = green.400
+
+[button.actionNo]
+padX = 16
+padY = 16
+iconSize = 32
+minWidth = 0
+icon = red.400
+
+# Button beside a text box, as tall as the box.
+[button.field]
+padX = 20
+padY = 10
+size = 17
+minWidth = 0
+
+# Rule editor chips, lit while picked.
+[button.chip]
+padX = 16
+padY = 12
+size = 16
+minWidth = 0
+
+[button.chipOn]
+padX = 16
+padY = 12
+size = 16
+minWidth = 0
+fill = blue.600
+fillHover = blue.500
+fillPressed = blue.700
+text = white
+
+# Feed pager arrows, square and as tall as a text button.
+[button.pager]
+padX = 12
+padY = 12
+iconSize = 26
+minWidth = 0
+
+# Feed tags: the game, outlined when vrcd-server heard it, filled when the local
+# log did. Fill survives colour blindness where hue does not.
+[panel.tagServer]
+border = gray.500
+borderWidth = 1
+radius = 3
+
+[text.tagServer]
+font = uiStrong
+size = 13
+color = gray.300
+
+[panel.tagLocal]
+fill = gray.300
+radius = 3
+
+[text.tagLocal]
+font = uiStrong
+size = 13
+color = gray.950
+
+[panel.tagDap]
+border = teal.400
+borderWidth = 1
+radius = 3
+
+[text.tagDap]
+font = uiStrong
+size = 13
+color = teal.400
+
+[panel.tagSys]
+
+[text.tagSys]
+font = uiStrong
+size = 13
+color = gray.400
+
+# Inbox entry made under --debug, so it is never taken for a real one.
+[panel.tagFake]
+border = amber.400
+borderWidth = 1
+radius = 3
+
+[text.tagFake]
+font = uiStrong
+size = 13
+color = amber.400
+
+# Inbox card from a person, opening their pane. The card keeps its own padding.
+[list.card]
+padX = 0
+padY = 0
+
+# STUFF grid cell, a picture over its name.
+[list.thumb]
+padX = 6
+padY = 6
+
+# Pane line whose value a press copies, lined up with the plain ones.
+[list.fact]
+padX = 0
+padY = 0
+
+# Behind a STUFF picture, showing until it lands.
+[panel.thumb]
+fill = gray.850
+radius = 6

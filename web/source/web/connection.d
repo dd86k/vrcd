@@ -18,11 +18,11 @@ import std.socket;
 import std.string : indexOf, strip;
 
 import ddlogger;
+import vrcd.debugging;
 import vrcd.events;
 import vrcd.friends;
 import vrcd.notifications;
 import vrcd.promotions;
-import web.debugging;
 import web.images;
 import web.profiles;
 

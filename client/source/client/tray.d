@@ -1,94 +1,62 @@
-/// System tray icon with a show/hide and quit menu. Opt-in.
-///
-/// Menu presses come back as SDL events so the main loop handles them with
-/// everything else. On Linux SDL loads GTK and an AppIndicator library at
-/// runtime, so creating the tray can fail on a working system.
+/// Tray icon: show the window, quit.
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear
 module client.tray;
 
-import std.string : fromStringz;
-
-import bindbc.sdl;
 import ddlogger;
+import dentrite.host : Host;
+import dentrite.image : Image;
+import dentrite.tray : Tray, tray;
+import dentrite.widgets.menu : menuItem, menuSeparator;
 
-/// Menu actions, carried in the pushed event's `user.code`.
-enum TrayAction : int
+/// Tray icon on `h` showing `icon`, its menu showing the window and quitting. While it shows, closing the window
+/// hides it. Null when the system has no tray.
+Tray startTray(Host h, Image icon)
 {
-    toggle = 1, /// Show or hide the window
-    quit,       /// Quit vrcd
-}
-
-/// Whether the tray needs the event loop to wake up on its own: true on
-/// Linux, where SDL runs it from GTK, false on Windows, where its menu is a
-/// window message.
-version (Windows)
-    enum bool trayNeedsPolling = false;
-else
-    enum bool trayNeedsPolling = true;
-
-private __gshared SDL_Tray *tray;
-private __gshared SDL_TrayEntry *toggleEntry;
-private __gshared uint trayEventType;
-
-/// Create the tray icon showing `icon` (may be null), pushing menu presses
-/// as `eventType` events. Returns the SDL error, or null on success.
-string trayCreate(SDL_Surface *icon, uint eventType, bool windowVisible)
-{
-    if (tray)
-        return null;
-
-    tray = SDL_CreateTray(icon, "vrcd");
-    if (tray is null)
+    // NOTE: A fixed label, the tray only follows a changed one in a frame and none is drawn while hidden.
+    Tray t = h.tray(icon: icon, tooltip: "vrcd")(menuItem("&Show vrcd", () { h.visible = true; }), menuSeparator(),
+        menuItem("&Quit", () { h.running = false; }));
+    if (t is null)
     {
-        string err = fromStringz(SDL_GetError()).idup;
-        logWarn("Tray icon unavailable: %s", err);
-        return err.length ? err : "unavailable";
+        logWarn("Tray icon unavailable, closing the window quits");
+        return null;
     }
-    trayEventType = eventType;
-
-    SDL_TrayMenu *menu = SDL_CreateTrayMenu(tray);
-    toggleEntry = SDL_InsertTrayEntryAt(menu, -1,
-        windowVisible ? "Hide vrcd" : "Show vrcd", SDL_TRAYENTRY_BUTTON);
-    SDL_SetTrayEntryCallback(toggleEntry, &onEntry, cast(void*) TrayAction.toggle);
-    SDL_InsertTrayEntryAt(menu, -1, null, SDL_TRAYENTRY_BUTTON); // separator
-    SDL_TrayEntry *quitEntry = SDL_InsertTrayEntryAt(menu, -1, "Quit", SDL_TRAYENTRY_BUTTON);
-    SDL_SetTrayEntryCallback(quitEntry, &onEntry, cast(void*) TrayAction.quit);
-
+    h.onCloseRequest = () {
+        h.visible = false;
+        return false;
+    };
     logInfo("Tray icon created");
-    return null;
+    return t;
 }
 
-/// Remove the tray icon, if any.
-void trayDestroy()
+// Closing hides to the tray, the first entry brings the window back, the last quits.
+unittest
 {
-    if (tray is null)
-        return;
-    SDL_DestroyTray(tray);
-    tray = null;
-    toggleEntry = null;
-    logInfo("Tray icon removed");
-}
+    import dentrite.backend.software : SoftwareRenderer;
+    import dentrite.headless : HeadlessPlatform, HeadlessTray;
+    import dentrite.platform : Event, EventKind, WindowOptions;
+    import client.fonts : findFonts;
 
-/// Whether the tray icon exists.
-bool trayActive()
-{
-    return tray !is null;
-}
+    WindowOptions o;
+    o.fonts = findFonts(null).slots;
+    HeadlessPlatform p = new HeadlessPlatform(200, 100);
+    Host h = new Host(p, new SoftwareRenderer, o);
+    scope (exit)
+        h.close();
+    assert(startTray(h, null) !is null);
+    HeadlessTray t = p.trays[0];
+    assert(t.entries[0].label == "Show vrcd");
 
-/// Relabel the show/hide entry for a window that is now `visible`.
-void traySetWindowVisible(bool visible)
-{
-    if (toggleEntry)
-        SDL_SetTrayEntryLabel(toggleEntry, visible ? "Hide vrcd" : "Show vrcd");
-}
+    Event close = Event(EventKind.close);
+    h.handle(close);
+    assert(h.running && h.visible == false);
 
-/// Push the entry's action to the main loop. Runs on the main thread.
-private extern(C) void onEntry(void *userData, SDL_TrayEntry *entry) nothrow
-{
-    SDL_Event ev;
-    ev.type = trayEventType;
-    ev.user.code = cast(int) cast(size_t) userData;
-    SDL_PushEvent(&ev);
+    t.press(0);
+    h.pump();
+    assert(h.visible);
+
+    t.press(2);
+    h.pump();
+    assert(h.running == false);
 }
