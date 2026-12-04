@@ -9,7 +9,7 @@ import core.time : Duration, dur;
 
 import std.algorithm.comparison : max, min;
 import std.algorithm.searching : canFind, startsWith;
-import std.array : join;
+import std.array : array, join;
 import std.string : indexOf, lineSplitter, strip, toUpper;
 import std.conv : ConvException, to;
 import std.path : baseName, dirName;
@@ -17,6 +17,7 @@ import std.datetime.systime : Clock, SysTime, unixTimeToStdTime;
 import std.format : format;
 import std.json : JSONType, JSONValue;
 import std.meta : AliasSeq;
+import std.range : retro;
 import std.utf : count;
 
 import ddlogger;
@@ -82,7 +83,7 @@ alias AppStyles = AliasSeq!(
     Variants!(PanelStyle, "group", "nav", "navMark", "badge", "card", "spineFriend", "spineInvite", "spineEnding",
         "spineTalk", "spineRule", "spineGroup", "spineOther", "tagServer", "tagLocal", "tagDap", "tagSys", "tagFake",
         "footer", "hero", "banner", "thumb", "faceRing", "fact", "joinMe", "active", "askMe", "busy", "offline"),
-    Variants!(ButtonStyle, "action", "actionYes", "actionNo", "pager", "field", "chip", "chipOn"),
+    Variants!(ButtonStyle, "action", "actionYes", "actionNo", "pager", "field", "fieldDanger", "chip", "chipOn"),
     Variants!(ListStyle, "card", "thumb", "fact"));
 
 /// Tab pages, in order.
@@ -1547,24 +1548,59 @@ private size_t unseen(InboxEntry[] inbox)
     return n;
 }
 
-/// Pending notifications, oldest first and never re-sorted, so a button does not move under the pointer
-/// when one arrives. A card from a person or a group opens their pane beside the list, an announcement opens
-/// the announcement, and BOOP BACK opens its picker over the window of `tree`.
+/// Pending notifications in arrival order, oldest or newest first as saved, and never re-sorted otherwise. A
+/// card from a person or a group opens their pane beside the list, an announcement opens the announcement, and
+/// BOOP BACK opens its picker over the window of `tree`.
 private Node inboxPage(Link link, Tree tree, WindowLayout layout)
 {
     Signal!string armed = signal("");  /// what waits on a confirm, see `manageLines`
     Signal!string chosen = signal(""); /// open pane, see `paneKind`
+    Signal!bool newest = pref!"inboxNewestFirst"(link);
     void delegate(NotificationInfo) boop = boopPicker(link, tree);
-    Node list = keyedColumn(() => link.inbox.get, (InboxEntry e) => format("%s#%d", e.info.id, e.revision),
+    InboxEntry[] ordered()
+    {
+        InboxEntry[] all = link.inbox.get;
+        return newest.get ? all.retro.array : all;
+    }
+    Node list = keyedColumn(&ordered, (InboxEntry e) => format("%s#%d", e.info.id, e.revision),
         (InboxEntry e) => inboxCard(link, e.info, armed, chosen, boop));
     Node none = pad(all: 16)(label(() => link.connected.get ? "No notifications" : "Not connected", "muted"));
     Node body = pad()(none);
     effect(() { body.setChildren([link.inbox.get.length > 0 ? list : none]); });
     Flexible cards = expanded(column()(
-        panel("header")(label(() => plural(link.inbox.get.length, "notification"), "muted")),
+        panel("header")(inboxHeader(link, newest, armed)),
         expanded(scroll()(body)),
     ));
     return withPane(link, layout, cards, chosen, armed);
+}
+
+/// What `armed` holds while DISMISS ALL waits on a confirm.
+private enum string dismissAllKey = "dismiss-all";
+
+/// Count, the order flipping `newest`, and DISMISS ALL, which arms through `armed` first.
+private Node inboxHeader(Link link, Signal!bool newest, Signal!string armed)
+{
+    Button order = button("", onClick: () { newest.set(newest.peek == false); }, variant: "field",
+        tooltip: "Order of the list");
+    effect(() { order.setCaption(newest.get ? "NEWEST FIRST" : "OLDEST FIRST"); });
+    Node idle = row(gap: 16, cross: CrossAlign.center)(
+        expanded(label(() => plural(link.inbox.get.length, "notification"), "muted")),
+        order,
+        button("DISMISS ALL", onClick: () { armed.set(dismissAllKey); }, enabled: () => link.dismissable() > 0,
+            variant: "field", tooltip: "Dismiss every notification VRChat lets go"),
+    );
+    // Cancel takes the place DISMISS ALL was in, so a double press cancels.
+    Node arming = row(gap: 16, cross: CrossAlign.center)(
+        expanded(label(() => format("Dismiss %s?", plural(link.dismissable(), "notification")), "strong")),
+        button("DISMISS", onClick: () {
+            armed.set("");
+            link.dismissAll();
+        }, variant: "fieldDanger", enabled: () => link.dismissable() > 0),
+        button("CANCEL", onClick: () { armed.set(""); }, variant: "field"),
+    );
+    Node holder = pad()(idle);
+    effect(() { holder.setChildren([armed.get == dismissAllKey ? arming : idle]); });
+    return holder;
 }
 
 /// What the actions under an inbox entry depend on, besides the entry.
@@ -4472,7 +4508,25 @@ private Node settingsPage(Link link, Signal!uint putAside, Host host, FontPref f
             ),
         )),
         prefsPane(link, host, fonts),
+        buildPane(),
     )));
+}
+
+/// Version, build date, compiler, author and license of this client.
+private Node buildPane()
+{
+    import client.config : VERSION;
+
+    static immutable string compiler = format("%s %u.%03u", __VENDOR__, __VERSION__ / 1000, __VERSION__ % 1000);
+    return panel("pane")(column(gap: 10)(
+        label("ABOUT", "heading"),
+        hrule(),
+        field("Version", () => VERSION),
+        field("Built", () => __TIMESTAMP__),
+        field("Compiler", () => compiler),
+        field("Author", () => "dd86k"),
+        field("License", () => "BSD-3-Clause-Clear"),
+    ));
 }
 
 /// `names` with their places.

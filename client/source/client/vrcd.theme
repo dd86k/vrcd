@@ -431,6 +431,17 @@ padY = 10
 size = 17
 minWidth = 0
 
+# Danger button in the same place, as tall.
+[button.fieldDanger]
+fill = red.900
+fillHover = red.800
+fillPressed = red.900
+text = red.400
+padX = 20
+padY = 10
+size = 17
+minWidth = 0
+
 # Rule editor chips, lit while picked.
 [button.chip]
 padX = 16

@@ -749,6 +749,7 @@ final class Link
         disk.insertPictureMetadata = saved.insertPictureMetadata;
         disk.tray = saved.tray;
         disk.feedPageSize = saved.feedPageSize;
+        disk.inboxNewestFirst = saved.inboxNewestFirst;
         saveSettings(disk);
     }
 
@@ -824,6 +825,41 @@ final class Link
     {
         send(NotificationAction(info.id, action, info.apiVersion, responseType, responseData), info.id,
             action == "hide");
+    }
+
+    /// Number of entries `dismissAll` would dismiss now.
+    size_t dismissable()
+    {
+        size_t n;
+        foreach (ref InboxEntry e; inbox.get)
+            n += e.pending == false && e.info.canDelete;
+        return n;
+    }
+
+    /// Dismisses every entry VRChat allows a dismiss for, except those already answered.
+    void dismissAll()
+    {
+        bool live = conn && connected.peek;
+        string[] ids;
+        foreach (ref InboxEntry e; notes)
+        {
+            if (e.pending || e.info.canDelete == false)
+                continue;
+            // A fake never reaches VRChat, and goes the way a success would.
+            if (fakes && isDebugNotification(e.info.id))
+                ids ~= e.info.id;
+            else if (live)
+            {
+                NotificationAction act = NotificationAction(e.info.id, "hide", e.info.apiVersion);
+                conn.sendNotificationAction(act);
+                ids ~= e.info.id;
+            }
+        }
+        if (ids.length == 0)
+            return;
+        foreach (string id; ids)
+            removeNote(id);
+        publishInbox();
     }
 
     /// Boops the sender of boop `info` back with emoji `emojiId`, empty for a plain boop.
