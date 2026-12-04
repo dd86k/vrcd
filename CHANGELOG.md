@@ -42,6 +42,10 @@ screen when necessary.
   the failure instead of leaving the notification waiting.
 - Mock scenarios can ask for a sign-in (`signIn`).
 
+### Web
+
+- Friends and Friends+ instances are no longer labelled the wrong way round.
+
 ### Packaging
 
 - Windows builds FreeType and HarfBuzz into the client, SDL3_ttf is gone.

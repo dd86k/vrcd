@@ -505,8 +505,8 @@ function parseLocation(location) {
     var out = { type: "public", region: "" };
     if (!location) return out;
 
-    if (location.indexOf("~friends(") >= 0)      out.type = "friends+";
-    else if (location.indexOf("~hidden(") >= 0)  out.type = "friends";
+    if (location.indexOf("~friends(") >= 0)      out.type = "friends";
+    else if (location.indexOf("~hidden(") >= 0)  out.type = "friends+";
     else if (location.indexOf("~private(") >= 0) out.type = "invite";
     else if (location.indexOf("~group(") >= 0)   out.type = "group";
 
