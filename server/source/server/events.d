@@ -187,10 +187,7 @@ VRCEvent parseNewVrcEvent(const(char)[] rawMessage)
 {
     VRCEvent event;
     event.receivedAt = Clock.currTime();
-    // TODO: Confirm why .idup is used here
-    //       We could also transform `string rawJson` into `JSONValue rawJSON`,
-    //       assuming it is valid, and keep `JSONValue content` as stub/full.
-    //       This would also trim off newlines/whitespace with for DB using .toString().
+    // NOTE: rawMessage points into ddcurl's receive buffer, reused by the next frame.
     event.rawJson = rawMessage.idup;
 
     JSONValue json = parseJSON(rawMessage);

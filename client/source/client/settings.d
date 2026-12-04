@@ -286,20 +286,8 @@ Settings loadSettings()
         if (const(JSONValue) *jfont_family = "font_family" in json)
             if (jfont_family.type == JSONType.string)
                 s.fontFamily = jfont_family.str;
-        if (const(JSONValue) *jfont_size = "font_size" in json)
-        {
-            if (jfont_size.type == JSONType.float_)
-                s.fontSize = cast(float) jfont_size.floating;
-            else if (jfont_size.type == JSONType.integer)
-                s.fontSize = cast(float) jfont_size.integer;
-        }
-        if (const(JSONValue) *jfeed_page_size = "feed_page_size" in json)
-        {
-            if (jfeed_page_size.type == JSONType.float_)
-                s.feedPageSize = cast(float) jfeed_page_size.floating;
-            else if (jfeed_page_size.type == JSONType.integer)
-                s.feedPageSize = cast(float) jfeed_page_size.integer;
-        }
+        readFloat(json, "font_size", s.fontSize);
+        readFloat(json, "feed_page_size", s.feedPageSize);
 
         // VR notification settings
         if (const(JSONValue) *jnotify_mute = "notify_mute" in json)
@@ -316,28 +304,9 @@ Settings loadSettings()
         if (const(JSONValue) *jnotify_desktop = "notify_desktop" in json)
             if (jnotify_desktop.type == JSONType.true_)
                 s.notifyDesktop = true;
-        if (const(JSONValue) *jnotify_volume = "notify_volume" in json)
-        {
-            // TODO: There are a lot of patterns like this, make a util function
-            if (jnotify_volume.type == JSONType.float_)
-                s.notifyVolume = cast(float) jnotify_volume.floating;
-            else if (jnotify_volume.type == JSONType.integer)
-                s.notifyVolume = cast(float) jnotify_volume.integer;
-        }
-        if (const(JSONValue) *jnotify_timeout = "notify_timeout" in json)
-        {
-            if (jnotify_timeout.type == JSONType.float_)
-                s.notifyTimeout = cast(float) jnotify_timeout.floating;
-            else if (jnotify_timeout.type == JSONType.integer)
-                s.notifyTimeout = cast(float) jnotify_timeout.integer;
-        }
-        if (const(JSONValue) *jnotify_opacity = "notify_opacity" in json)
-        {
-            if (jnotify_opacity.type == JSONType.float_)
-                s.notifyOpacity = cast(float) jnotify_opacity.floating;
-            else if (jnotify_opacity.type == JSONType.integer)
-                s.notifyOpacity = cast(float) jnotify_opacity.integer;
-        }
+        readFloat(json, "notify_volume", s.notifyVolume);
+        readFloat(json, "notify_timeout", s.notifyTimeout);
+        readFloat(json, "notify_opacity", s.notifyOpacity);
         if (const(JSONValue) *jnotify_sound = "notify_sound" in json)
             if (jnotify_sound.type == JSONType.true_)
                 s.notifySound = true;
@@ -397,6 +366,18 @@ Settings loadSettings()
     return s;
 }
 
+/// Sets `dst` from `json[key]` when that key holds a number.
+private void readFloat(ref const(JSONValue) json, string key, ref float dst)
+{
+    if (const(JSONValue) *jv = key in json)
+    {
+        if (jv.type == JSONType.float_)
+            dst = cast(float) jv.floating;
+        else if (jv.type == JSONType.integer)
+            dst = cast(float) jv.integer;
+    }
+}
+
 /// Feed column from its saved object `j`, shown at 120 pixels where a key is missing.
 private FeedColumn feedColumnFromJSON(ref const(JSONValue) j)
 {
@@ -404,13 +385,7 @@ private FeedColumn feedColumnFromJSON(ref const(JSONValue) j)
     if (const(JSONValue) *jid = "id" in j)
         if (jid.type == JSONType.string)
             c.id = jid.str;
-    if (const(JSONValue) *jwidth = "width" in j)
-    {
-        if (jwidth.type == JSONType.float_)
-            c.width = cast(float) jwidth.floating;
-        else if (jwidth.type == JSONType.integer)
-            c.width = cast(float) jwidth.integer;
-    }
+    readFloat(j, "width", c.width);
     if (const(JSONValue) *jshown = "shown" in j)
         c.shown = jshown.type != JSONType.false_;
     return c;
