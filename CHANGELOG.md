@@ -8,6 +8,47 @@ Rules:
 - Better to keep entries closest to the actual intent: "Server supports standard I/O"
   is clearer than "Client can start server" (37b843ed1d2d4bca6011a69dcb5e64fa581cf235).
 
+## v0.6.0
+
+New client front-end on dentrite, and profile editing in the client.
+
+dentrite is a signal-driven, hybrid retained-mode UI library for D with proper
+widgets, AccessKit for accessbility, dead accent keys, and only redraws on
+screen when necessary.
+
+### Client
+
+- New front-end on dentrite. A frame is only drawn when something on screen
+  changed, so an idle client costs next to nothing.
+- Text is drawn with FreeType and HarfBuzz, which the client now needs in
+  place of SDL3_ttf.
+- Font picker in Settings.
+- Edit your bio, links, pronouns and languages from PROFILE.
+- Feed columns can be resized and hidden, and are remembered.
+- Values in a pane can be copied.
+- TOOLS > DIAGNOSTICS shows the log since launch, limited to 1000 lines.
+- The sign-in prompt can be put aside with LATER and brought back from
+  Settings, leaving it for another front-end to answer.
+- `--gl` draws with OpenGL 3.3 (software by default), replacing `--hardware`.
+- `--theme` loads a theme file, Ctrl+R to reloads.
+- `--debug` offers fake notifications under TOOLS, like the web front-end.
+- `--page` can open an announcement, and `--script` plays input before
+  `--screenshot`.
+- Removes `--cli` and `--version`, which did nothing.
+
+### Server
+
+- Answering a notification before the server has signed in to VRChat reports
+  the failure instead of leaving the notification waiting.
+- Mock scenarios can ask for a sign-in (`signIn`).
+
+### Packaging
+
+- Windows builds FreeType and HarfBuzz into the client, SDL3_ttf is gone.
+- The Linux client embeds the pipe helper used to open instances in VRChat
+  under Proton, when it was built.
+- Flatpak, AppImage and Debian packages follow the new client.
+
 ## v0.5.0
 
 User notification promotion rules, improved yt-dlp toggle, new theme, better
