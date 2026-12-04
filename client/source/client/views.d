@@ -56,10 +56,12 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
 import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
-    PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
+    PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
 import client.directories : steamScreenshotDir, vrcdAppDataPath, vrcdConfigPath, vrchatLogDir, vrchatPicturesDir;
 import client.feeddetail : eventContent, eventFields, eventUserId, eventWorldId, userPage, worldPage;
-import client.groups : AnnouncementLookup, GroupAnnouncement, GroupEntry, GroupLookup, GroupProfile, groupCode;
+import client.groups : AnnouncementLookup, GROUP_ADMIN_PAGE, GroupAdminEntry, GroupAdminLookup, GroupAdminPage,
+    GroupAnnouncement, GroupEntry, GroupLookup, GroupProfile, GroupRole, groupAdminCaptions, groupAdminLists,
+    groupAdminListsFor, groupCode, groupPermits;
 import client.inbox;
 import client.notifications : FeedFilterSection, feedFilterSections, notifyEventLabels, prettyEventType;
 import client.profiles : ProfileLookup, ProfileState, ProfileView, UserProfile;
@@ -97,8 +99,8 @@ struct PageSpec
     string pane;    /// pane opened beside TOOLS, see `paneKind`
 }
 
-/// Where `--page` text `text` opens: a tab, `stuff:SECTION`, `tools:SECTION`, `user:ID`, `group:ID` or
-/// `announcement:ID`. Throws when it names none.
+/// Where `--page` text `text` opens: a tab, `stuff:SECTION`, `tools:SECTION`, `user:ID`, `group:ID`,
+/// `announcement:ID` or `admin:ID`. Throws when it names none.
 PageSpec parsePageSpec(string text)
 {
     PageSpec p;
@@ -111,10 +113,11 @@ PageSpec parsePageSpec(string text)
         if (paneKind(rest) != PaneKind.person)
             throw new Exception("user: needs a user ID");
         return PageSpec(Page.tools, Tool.friends, rest);
-    case "group", "announcement":
+    case "group", "announcement", "admin":
         if (paneKind(rest) != PaneKind.group)
             throw new Exception(head ~ ": needs a group ID");
-        return PageSpec(Page.tools, Tool.groups, head == "group" ? rest : postKey ~ rest);
+        string key = head == "group" ? rest : (head == "admin" ? adminKey : postKey) ~ rest;
+        return PageSpec(Page.tools, Tool.groups, key);
     // Names older versions took.
     case "notifications": p.page = Page.inbox; break;
     case "inventory":     p.page = Page.stuff; break;
@@ -140,6 +143,7 @@ unittest
     assert(parsePageSpec("user:usr_a") == PageSpec(Page.tools, Tool.friends, "usr_a"));
     assert(parsePageSpec("group:grp_a") == PageSpec(Page.tools, Tool.groups, "grp_a"));
     assert(parsePageSpec("announcement:grp_a") == PageSpec(Page.tools, Tool.groups, postKey ~ "grp_a"));
+    assert(parsePageSpec("admin:grp_a") == PageSpec(Page.tools, Tool.groups, adminKey ~ "grp_a"));
     foreach (string bad; ["", "nope", "feed:x", "stuff:nope", "user:", "user:grp_a", "group:usr_a",
         "announcement:", "tools:"])
     {
@@ -872,6 +876,9 @@ private enum string instanceKey = "i:";
 /// Prefix of a group's announcement in the pane key, ahead of the group ID.
 private enum string postKey = "post:";
 
+/// Prefix of a group's admin pane in the pane key, ahead of the group ID.
+private enum string adminKey = "admin:";
+
 /// Prefix of a rule in the pane key, ahead of its ID.
 private enum string ruleKey = "rule:";
 
@@ -879,7 +886,7 @@ private enum string ruleKey = "rule:";
 private enum string newRuleKey = "newrule:";
 
 /// What a pane key opens beside a list.
-private enum PaneKind { none, person, instance, group, post, rule }
+private enum PaneKind { none, person, instance, group, post, rule, admin }
 
 /// What pane key `c` opens: a user ID, a group ID, or one of the prefixed keys.
 private PaneKind paneKind(string c)
@@ -892,6 +899,8 @@ private PaneKind paneKind(string c)
         return PaneKind.instance;
     if (c.startsWith(postKey))
         return PaneKind.post;
+    if (c.startsWith(adminKey))
+        return PaneKind.admin;
     if (c.startsWith("grp_"))
         return PaneKind.group;
     return PaneKind.person;
@@ -905,6 +914,7 @@ unittest
     assert(paneKind(instanceKey ~ "wrld_a:1") == PaneKind.instance);
     assert(paneKind("grp_a") == PaneKind.group);
     assert(paneKind(postKey ~ "grp_a") == PaneKind.post);
+    assert(paneKind(adminKey ~ "grp_a") == PaneKind.admin);
     assert(paneKind(ruleKey ~ "rule_a") == PaneKind.rule && paneKind(newRuleKey ~ "rule_a") == PaneKind.rule);
 }
 
@@ -920,6 +930,7 @@ private Node withPane(Link link, WindowLayout layout, Node list, Signal!string c
     panes[PaneKind.group] = groupPane(link, chosen, armed);
     panes[PaneKind.post] = postPane(link, chosen);
     panes[PaneKind.rule] = rulePane(link, chosen, armed);
+    panes[PaneKind.admin] = adminPane(link, chosen, armed);
     foreach (ref Node p; panes[PaneKind.person .. $])
         p = expanded(p);
     return besidePane(layout, list, () {
@@ -2664,7 +2675,8 @@ private Node groupRow(Link link, GroupEntry g, Signal!string chosen)
     {
         return FaceLook(true, name, link.face(g.iconFileId, g.iconVersion, ROW_FACE_SIZE, rowFacePixels));
     }
-    return listItem(onClick: () { chosen.set(id == chosen.peek ? "" : id); }, selected: () => chosen.get == id)(
+    return listItem(onClick: () { chosen.set(id == chosen.peek ? "" : id); }, selected: () => chosen.get == id
+        || chosen.get == adminKey ~ id)(
         row(gap: 12, cross: CrossAlign.center)(
             faceView(rowFace, "face", &look),
             expanded(column(gap: 2)(label(name, "strong"), label(groupNote(g), "muted"))),
@@ -2680,6 +2692,7 @@ private struct GroupSubject
     GroupEntry entry; /// your list's copy, when listed
     bool listLoaded;  /// your list landed, and so says whether you are in it
     bool posts;       /// vrcd-server fetches announcements
+    bool admin;       /// your roles open an admin list and vrcd-server serves them
     bool owner;       /// you own it, so cannot leave it
     bool leaveArmed;  /// LEAVE waits on a confirm
 }
@@ -2705,6 +2718,8 @@ private Node groupPane(Link link, Signal!string chosen, Signal!string armed)
         s.listed = link.listedGroup(c, s.entry);
         s.listLoaded = link.groupsLoaded.get;
         s.posts = link.protocol.get >= PROTOCOL_ANNOUNCEMENTS;
+        s.admin = link.protocol.get >= PROTOCOL_GROUP_ADMIN
+            && groupAdminListsFor(s.page.profile.permissions).length > 0;
         string owner = s.page.profile.ownerId.length > 0 ? s.page.profile.ownerId : s.entry.ownerId;
         s.owner = owner.length > 0 && owner == link.selfId.get;
         s.leaveArmed = armed.get == leaveKey(c);
@@ -2768,9 +2783,15 @@ private Node[] groupLines(Link link, GroupSubject s, Signal!string chosen, Signa
     case ProfileState.ready:
         break;
     }
-    // A button, since reading it costs a fetch and most visits to a group are not for that.
+    // A button, since reading it costs a fetch and most visits to a group are not for that. ADMIN opens its own
+    // pane, away from the buttons about your own membership.
+    Node[] opens;
     if (s.posts)
-        lines ~= row()(button("ANNOUNCEMENT", onClick: () { chosen.set(postKey ~ id); }));
+        opens ~= button("ANNOUNCEMENT", onClick: () { chosen.set(postKey ~ id); });
+    if (s.admin && member)
+        opens ~= button("ADMIN", onClick: () { chosen.set(adminKey ~ id); });
+    if (opens.length > 0)
+        lines ~= row(gap: 8)(opens);
 
     Node[] more;
     void detail(string caption, string value)
@@ -2803,7 +2824,7 @@ private Node[] groupLines(Link link, GroupSubject s, Signal!string chosen, Signa
             bool on = p.isSubscribedToAnnouncements;
             lines ~= manageRow(button(on ? "MUTE NEWS" : "GET NEWS",
                 onClick: groupActor(link, id, on ? "unsubscribe" : "subscribe"), enabled: can),
-                on ? "VRChat tells you of its announcements." : "VRChat keeps its announcements to itself.");
+                on ? "Currently receiving announcements." : "Announcements muted.");
         }
         lines ~= label("Who sees you in this group", "muted");
         Node[] choices;
@@ -2876,6 +2897,340 @@ private string groupJoinCaption(ref const(GroupProfile) p)
 private string isoDay(string iso)
 {
     return iso.length >= 10 ? iso[0 .. 10] : iso;
+}
+
+/// What a group's admin pane is drawn from.
+private struct AdminSubject
+{
+    string id;             /// group ID, empty for none
+    string name;           /// group name
+    string iconFileId;     /// group icon, or empty
+    long iconVersion;      /// version of that icon
+    GroupLookup group;     /// the group's page, for your permissions and its roles
+    bool tooOld;           /// vrcd-server predates group admin
+    string[] lists;        /// admin lists your permissions open
+    string list;           /// the open one, empty while none is
+    long offset;           /// first entry shown
+    string query;          /// member search sent
+    GroupAdminLookup page; /// the page shown
+    string armed;          /// what waits on a confirm
+    string rolesOpen;      /// member whose roles are open, or empty
+}
+
+/// Pane of the group admin `chosen` names: join requests, members, bans and the audit log a page at a time, each
+/// list offered by your permissions in the group. Block, kick and ban arm into `armed`. Rebuilt only when what it
+/// shows changes.
+private Node adminPane(Link link, Signal!string chosen, Signal!string armed)
+{
+    Signal!string list = signal("");      // open list, empty for the first offered
+    Signal!long offset = signal(0L);
+    Signal!string typed = signal("");     // member search being typed
+    Signal!string query = signal("");     // member search sent
+    Signal!string rolesOpen = signal(""); // member whose roles are open
+    string shown;                         // pane key the state above belongs to
+    effect(() {
+        string c = chosen.get;
+        if (paneKind(c) != PaneKind.admin || c == shown)
+            return;
+        shown = c;
+        untracked(() {
+            batch(() {
+                list.set("");
+                offset.set(0);
+                typed.set("");
+                query.set("");
+                rolesOpen.set("");
+            });
+        });
+    });
+
+    Computed!AdminSubject subject = computed(() {
+        AdminSubject s;
+        string c = chosen.get;
+        if (paneKind(c) != PaneKind.admin)
+            return s;
+        s.id = c[adminKey.length .. $];
+        s.group = link.lookupGroup(s.id);
+        GroupEntry e;
+        link.listedGroup(s.id, e);
+        GroupProfile p = s.group.profile;
+        s.name = p.name.length > 0 ? p.name : e.name.length > 0 ? e.name : s.id;
+        s.iconFileId = p.iconFileId.length > 0 ? p.iconFileId : e.iconFileId;
+        s.iconVersion = p.iconFileId.length > 0 ? p.iconVersion : e.iconVersion;
+        s.tooOld = link.protocol.get < PROTOCOL_GROUP_ADMIN;
+        s.lists = groupAdminListsFor(p.permissions);
+        s.armed = armed.get;
+        s.rolesOpen = rolesOpen.get;
+        if (s.tooOld || s.lists.length == 0)
+            return s;
+        s.list = s.lists[0];
+        foreach (string l; s.lists)
+            if (l == list.get)
+                s.list = l;
+        s.offset = offset.get;
+        s.query = s.list == "members" ? query.get : null;
+        s.page = link.lookupGroupAdmin(s.id, s.list, s.offset, s.query);
+        return s;
+    });
+
+    bool delegate() searchable = () {
+        size_t n = typed.get.strip.length;
+        return n == 0 || n >= 3;
+    };
+    Node search = row(gap: 8, cross: CrossAlign.center)(
+        expanded(textBox(typed, "Search members, 3 characters or more")),
+        button("SEARCH", onClick: () {
+            batch(() {
+                query.set(typed.peek.strip);
+                offset.set(0);
+                rolesOpen.set("");
+            });
+        }, variant: "field", enabled: searchable),
+    );
+    Node top = column(gap: 10)();
+    Node searchSlot = column()();
+    Node rest = column(gap: 10)();
+    effect(() {
+        AdminSubject s = subject.get;
+        untracked(() {
+            top.setChildren(s.id.length > 0 ? adminHead(link, s, chosen, list, offset, rolesOpen) : null);
+            // Kept out of the rebuilt lines, so typing keeps its caret.
+            searchSlot.setChildren(s.list == "members" ? [search] : null);
+            rest.setChildren(s.list.length > 0 ? adminLines(link, s, chosen, armed, offset, rolesOpen) : null);
+        });
+    });
+    return scroll()(pagePad()(panel("pane")(column(gap: 10)(top, searchSlot, rest))));
+}
+
+/// Head of the admin pane for `s`: the group with BACK opening its pane into `chosen` and CLOSE, then the lists
+/// your permissions open, choosing into `list` and starting over at `offset` 0 with no roles open in `rolesOpen`.
+private Node[] adminHead(Link link, AdminSubject s, Signal!string chosen, Signal!string list, Signal!long offset,
+    Signal!string rolesOpen)
+{
+    string id = s.id;
+    Node[] lines = [
+        // CLOSE alone beside the name, as on the group pane, so a long name keeps its width.
+        row(gap: 16, cross: CrossAlign.start)(
+            faceView(rowFace, "face",
+                () => FaceLook(true, s.name, link.face(s.iconFileId, s.iconVersion, ROW_FACE_SIZE, rowFacePixels))),
+            expanded(column(gap: 2)(label(s.name, "title", wrap: true), label("Group admin", "muted"))),
+            button("CLOSE", onClick: () { chosen.set(""); }, variant: "field"),
+        ),
+        row()(button("BACK TO GROUP", onClick: () { chosen.set(id); }, variant: "field")),
+    ];
+    if (s.tooOld)
+        return lines ~ label("vrcd-server is too old for group admin", "muted");
+    final switch (s.group.state)
+    {
+    case ProfileState.pending:
+        return lines ~ label("Loading group", "muted");
+    case ProfileState.failed:
+        return lines ~ row(gap: 12)(
+            expanded(label("Group unavailable: " ~ s.group.error, "error", wrap: true)),
+            button("RETRY", onClick: () { link.retryGroup(id); }, variant: "field"),
+        );
+    case ProfileState.ready:
+        break;
+    }
+    if (s.lists.length == 0)
+        return lines ~ label("You have no admin rights in this group.", "muted");
+
+    Node[] tabs;
+    foreach (string l; s.lists)
+        tabs ~= adminTab(l, l == s.list, list, offset, rolesOpen);
+    tabs ~= button("REFRESH", onClick: () { link.refreshGroupAdmin(); }, variant: "field");
+    return lines ~ grid(minCell: 120, gap: 4)(tabs);
+}
+
+/// Strip button of admin list `l`, opening it into `list` from the start unless `on` already.
+private Node adminTab(string l, bool on, Signal!string list, Signal!long offset, Signal!string rolesOpen)
+{
+    string caption = l;
+    foreach (size_t i, string known; groupAdminLists)
+        if (known == l)
+            caption = groupAdminCaptions[i];
+    return button(caption, onClick: on ? null : () {
+        batch(() {
+            list.set(l);
+            offset.set(0);
+            rolesOpen.set("");
+        });
+    }, variant: on ? "primary" : null);
+}
+
+/// Lines of the open admin list of `s`: its entries, PREVIOUS and NEXT moving `offset`, and how the last action
+/// went. A name opens that person's pane into `chosen`.
+private Node[] adminLines(Link link, AdminSubject s, Signal!string chosen, Signal!string armed, Signal!long offset,
+    Signal!string rolesOpen)
+{
+    Node[] lines;
+    final switch (s.page.state)
+    {
+    case ProfileState.pending:
+        return [label("Loading", "muted")];
+    case ProfileState.failed:
+        return [row(gap: 12)(
+            expanded(label("Could not fetch the list: " ~ s.page.error, "error", wrap: true)),
+            button("RETRY", onClick: () { link.refreshGroupAdmin(); }, variant: "field"),
+        )];
+    case ProfileState.ready:
+        break;
+    }
+
+    GroupAdminPage page = s.page.profile;
+    if (page.entries.length == 0)
+        lines ~= label(adminEmpty(s.list), "muted");
+    foreach (ref GroupAdminEntry e; page.entries)
+    {
+        lines ~= hrule();
+        lines ~= s.list == "audit" ? auditLines(e) : adminEntryLines(link, s, e, chosen, armed, rolesOpen);
+    }
+
+    if (s.offset > 0 || page.more)
+    {
+        long at = s.offset;
+        lines ~= [hrule(), row(gap: 8)(
+            button("PREVIOUS", onClick: () { offset.set(at > GROUP_ADMIN_PAGE ? at - GROUP_ADMIN_PAGE : 0); },
+                enabled: () => at > 0),
+            button("NEXT", onClick: () { offset.set(at + GROUP_ADMIN_PAGE); }, enabled: () => page.more),
+        )];
+    }
+    string waiting = s.id ~ "/";
+    lines ~= label(() => link.adminActing.get.startsWith(waiting) ? "Waiting for VRChat" : link.adminOutcome.get,
+        "muted", wrap: true);
+    return lines;
+}
+
+/// What admin list `list` says when empty.
+private string adminEmpty(string list)
+{
+    switch (list)
+    {
+    case "requests": return "Nobody is asking to join.";
+    case "members":  return "Nobody matches.";
+    case "bans":     return "Nobody is banned.";
+    default:         return "Nothing logged.";
+    }
+}
+
+/// Lines of audit log entry `e`: what happened, then who did it and when.
+private Node[] auditLines(ref const(GroupAdminEntry) e)
+{
+    string when = e.createdAt.length >= 16 ? e.createdAt[0 .. 10] ~ " " ~ e.createdAt[11 .. 16] ~ " UTC"
+        : e.createdAt;
+    return [
+        label(e.description.length > 0 ? e.description : e.eventType, wrap: true),
+        label(pieces([e.actorName, e.eventType, when]), "muted", wrap: true),
+    ];
+}
+
+/// Lines of request, member or ban `e` of `s`: the person, opening their pane into `chosen`, then what your
+/// permissions let you do about them. Block, kick and ban arm into `armed`, ROLES opens theirs into `rolesOpen`.
+private Node[] adminEntryLines(Link link, AdminSubject s, GroupAdminEntry e, Signal!string chosen,
+    Signal!string armed, Signal!string rolesOpen)
+{
+    GroupProfile p = s.group.profile;
+    string id = s.id;
+    string userId = e.userId;
+    string name = e.displayName.length > 0 ? e.displayName : userId;
+    bool owner = userId == p.ownerId;
+    string note;
+    switch (s.list)
+    {
+    case "requests":
+        note = "Asked " ~ isoDay(e.createdAt);
+        break;
+    case "bans":
+        note = "Banned " ~ isoDay(e.bannedAt.length > 0 ? e.bannedAt : e.createdAt);
+        break;
+    default:
+        string[] held;
+        foreach (ref GroupRole r; p.roleList)
+            if (e.roleIds.canFind(r.id))
+                held ~= r.name;
+        note = pieces([owner ? "Owner" : held.length > 0 ? held.join(", ") : "Member",
+            e.joinedAt.length > 0 ? "joined " ~ isoDay(e.joinedAt) : null]);
+    }
+    string imageId = e.imageFileId;
+    long imageVersion = e.imageVersion;
+    Node[] lines = [
+        listItem(onClick: () { chosen.set(userId); })(row(gap: 12, cross: CrossAlign.center)(
+            faceView(rowFace, "face",
+                () => FaceLook(true, name, link.face(imageId, imageVersion, ROW_FACE_SIZE, rowFacePixels))),
+            expanded(column(gap: 2)(label(name, "strong"), label(note, "muted", wrap: true))),
+        )),
+    ];
+
+    bool delegate() can = () => link.canAdminGroup();
+    string at = id ~ "/" ~ userId;
+    Node[] buttons;
+    switch (s.list)
+    {
+    case "requests":
+        buttons ~= button("ACCEPT", onClick: adminActor(link, id, "accept", userId), variant: "primary", enabled: can);
+        buttons ~= button("REJECT", onClick: adminActor(link, id, "reject", userId), enabled: can);
+        buttons ~= armedButtons(armed, "block:" ~ at, s.armed == "block:" ~ at, "BLOCK", "CONFIRM BLOCK",
+            adminActor(link, id, "block", userId), can);
+        break;
+    case "bans":
+        buttons ~= button("UNBAN", onClick: adminActor(link, id, "unban", userId), enabled: can);
+        break;
+    default:
+        if (owner || userId == link.selfId.peek)
+            break;
+        bool open = s.rolesOpen == userId;
+        if (groupPermits(p.permissions, ["group-roles-assign"]) && p.roleList.length > 0)
+            buttons ~= button("ROLES", onClick: () { rolesOpen.set(open ? "" : userId); },
+                variant: open ? "primary" : null);
+        if (groupPermits(p.permissions, ["group-members-remove"]))
+            buttons ~= armedButtons(armed, "kick:" ~ at, s.armed == "kick:" ~ at, "KICK", "CONFIRM KICK",
+                adminActor(link, id, "kick", userId), can);
+        if (groupPermits(p.permissions, ["group-bans-manage"]))
+            buttons ~= armedButtons(armed, "ban:" ~ at, s.armed == "ban:" ~ at, "BAN", "CONFIRM BAN",
+                adminActor(link, id, "ban", userId), can);
+        if (open)
+        {
+            Node[] roles;
+            foreach (ref GroupRole r; p.roleList)
+                roles ~= roleButton(link, id, userId, r, e.roleIds.canFind(r.id), can);
+            if (buttons.length > 0)
+                lines ~= grid(minCell: 120, gap: 4)(buttons);
+            buttons = null;
+            lines ~= label("Roles, a press gives or takes one", "muted");
+            lines ~= grid(minCell: 120, gap: 4)(roles);
+        }
+    }
+    if (buttons.length > 0)
+        lines ~= grid(minCell: 120, gap: 4)(buttons);
+    return lines;
+}
+
+/// Button giving role `r` of group `groupId` to `userId`, or taking it when `held`.
+private Node roleButton(Link link, string groupId, string userId, GroupRole r, bool held, bool delegate() can)
+{
+    return button(r.name, onClick: adminActor(link, groupId, held ? "remove_role" : "add_role", userId, r.id),
+        variant: held ? "primary" : null, enabled: can);
+}
+
+/// `caption` arming into `armed` as `key`, or while `isArmed` CANCEL and the `confirm` button running `fire`.
+private Node[] armedButtons(Signal!string armed, string key, bool isArmed, string caption, string confirm,
+    void delegate() fire, bool delegate() can)
+{
+    if (isArmed == false)
+        return [button(caption, onClick: () { armed.set(key); }, enabled: can)];
+    return [
+        button("CANCEL", onClick: () { armed.set(""); }),
+        button(confirm, onClick: () {
+            armed.set("");
+            fire();
+        }, variant: "danger", enabled: can),
+    ];
+}
+
+/// Handler sending admin action `action` on `userId` in `groupId`, `roleId` for the role actions.
+private void delegate() adminActor(Link link, string groupId, string action, string userId, string roleId = null)
+{
+    return () { link.groupAdmin(groupId, action, userId, roleId); };
 }
 
 /// What an announcement's pane is drawn from.

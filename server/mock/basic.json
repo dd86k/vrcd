@@ -132,8 +132,14 @@
             "onlineMemberCount": 9,
             "ownerId": "usr_00000000-0000-4000-8000-000000000001",
             "createdAt": "2022-05-01T10:00:00.000Z",
-            "roles": [ { "id": "grol_00000000-0000-4000-8000-000000000001", "name": "Lookout" } ],
+            "roles": [
+                { "id": "grol_00000000-0000-4000-8000-000000000001", "name": "Lookout", "order": 1,
+                  "isManagementRole": true },
+                { "id": "grol_00000000-0000-4000-8000-000000000002", "name": "Deckhand", "order": 2 }
+            ],
             "myMember": {
+                "permissions": [ "group-members-manage", "group-members-remove", "group-bans-manage",
+                    "group-roles-assign", "group-audit-view" ],
                 "isRepresenting": true,
                 "isSubscribedToAnnouncements": true,
                 "visibility": "visible",
@@ -179,6 +185,44 @@
             "membershipStatus": "invited"
         }
     ],
+    "groupAdmin": {
+        "grp_00000000-0000-4000-8000-0000000000d1": {
+            "requests": [
+                { "userId": "usr_00000000-0000-4000-8000-000000000099", "membershipStatus": "requested",
+                  "createdAt": "2026-11-06T09:40:00.000Z",
+                  "user": { "id": "usr_00000000-0000-4000-8000-000000000099", "displayName": "Stranger" } }
+            ],
+            "members": [
+                { "userId": "usr_00000000-0000-4000-8000-000000000001", "membershipStatus": "member",
+                  "joinedAt": "2022-05-01T10:00:00.000Z", "roleIds": [],
+                  "mRoleIds": [ "grol_00000000-0000-4000-8000-000000000001" ],
+                  "user": { "id": "usr_00000000-0000-4000-8000-000000000001", "displayName": "Aster",
+                      "iconUrl": "https://api.vrchat.cloud/api/1/file/file_00000000-0000-4000-8000-000000000001/1/file"
+                  } },
+                { "userId": "usr_00000000-0000-4000-8000-000000000002", "membershipStatus": "member",
+                  "joinedAt": "2024-03-12T20:00:00.000Z", "roleIds": [ "grol_00000000-0000-4000-8000-000000000002" ],
+                  "user": { "id": "usr_00000000-0000-4000-8000-000000000002", "displayName": "Bramble" } },
+                { "userId": "usr_00000000-0000-4000-8000-000000000005", "membershipStatus": "member",
+                  "joinedAt": "2025-08-30T15:00:00.000Z", "roleIds": [],
+                  "user": { "id": "usr_00000000-0000-4000-8000-000000000005", "displayName": "Ember" } }
+            ],
+            "bans": [
+                { "userId": "usr_00000000-0000-4000-8000-000000000098", "membershipStatus": "banned",
+                  "bannedAt": "2026-10-31T22:10:00.000Z",
+                  "user": { "id": "usr_00000000-0000-4000-8000-000000000098", "displayName": "Loud Neighbor" } }
+            ],
+            "audit": [
+                { "id": "gaud_00000000-0000-4000-8000-000000000002", "created_at": "2026-10-31T22:10:00.000Z",
+                  "eventType": "group.user.ban", "actorId": "usr_00000000-0000-4000-8000-000000000001",
+                  "actorDisplayName": "Aster", "targetId": "usr_00000000-0000-4000-8000-000000000098",
+                  "description": "Aster banned Loud Neighbor" },
+                { "id": "gaud_00000000-0000-4000-8000-000000000001", "created_at": "2026-09-02T18:00:00.000Z",
+                  "eventType": "group.role.assign", "actorId": "usr_00000000-0000-4000-8000-000000000001",
+                  "actorDisplayName": "Aster", "targetId": "usr_00000000-0000-4000-8000-000000000002",
+                  "description": "Aster gave Bramble the Deckhand role" }
+            ]
+        }
+    },
     "announcements": [
         {
             "id": "gpos_00000000-0000-4000-8000-000000000001",

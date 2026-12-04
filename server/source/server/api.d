@@ -61,8 +61,10 @@ import vrcd.vrcx;
 /// 18 = groups (`get_groups`, `get_group`, `group_action`, `groups`),
 /// 19 = group announcements (`get_group_announcement`),
 /// 20 = friend requests (`friend_request`),
-/// 21 = a boop takes `inventory_item_id`.
-private enum int PROTOCOL_VERSION = 21;
+/// 21 = a boop takes `inventory_item_id`,
+/// 22 = group admin (`get_group_admin`, `group_admin`), group panes carry
+/// `roles` and `myMember.permissions`.
+private enum int PROTOCOL_VERSION = 22;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -100,6 +102,8 @@ interface StandIn : ContentListing
     /// Current announcement for `groupId`, an empty object when it has none,
     /// or JSONValue.init when the group is unknown.
     JSONValue announcement(string groupId);
+    /// Raw entries of admin list `list` of `groupId`, as VRChat lists them.
+    JSONValue[] groupAdmin(string groupId, string list);
     /// Picture for a file at any version and size, or a failed result.
     ImageResult image(string fileId);
 }
@@ -1774,6 +1778,22 @@ private class ClientHandler
                         return;
                     }
                     handleGroupAction(msg);
+                    break;
+                case "get_group_admin":
+                    if (authenticated == false)
+                    {
+                        sendError("Not authenticated");
+                        return;
+                    }
+                    handleGetGroupAdmin(msg);
+                    break;
+                case "group_admin":
+                    if (authenticated == false)
+                    {
+                        sendError("Not authenticated");
+                        return;
+                    }
+                    handleGroupAdmin(msg);
                     break;
                 case "get_notifications":
                     if (authenticated == false)
@@ -3915,16 +3935,7 @@ private class ClientHandler
         string groupId = stringField(msg, "group_id");
         string action = stringField(msg, "action");
         string value = stringField(msg, "value");
-
-        string name = server.groupsTracker.getName(groupId);
-        if (name.length == 0)
-        {
-            JSONValue cached;
-            string cachedError;
-            if (server.groupProfiles.lookup(groupId, cached, cachedError))
-                if (cachedError.length == 0)
-                    name = stringField(cached, "name");
-        }
+        string name = groupName(groupId);
 
         void sendResult(bool success, string error, string membership = null)
         {
@@ -4076,6 +4087,296 @@ private class ClientHandler
 
             sendResult(true, null, membership);
             server.broadcastGroupsSnapshot();
+        }
+        catch (Exception e)
+        {
+            sendResult(false, e.msg);
+        }
+    }
+
+    /// Name of group `groupId` from the list or a held pane, or null.
+    string groupName(string groupId)
+    {
+        string name = server.groupsTracker.getName(groupId);
+        if (name.length > 0)
+            return name;
+        JSONValue cached;
+        string cachedError;
+        if (server.groupProfiles.lookup(groupId, cached, cachedError))
+            if (cachedError.length == 0)
+                return stringField(cached, "name");
+        return null;
+    }
+
+    /// Reply to `get_group_admin` with one page of a group's members, bans,
+    /// join requests or audit log. Never cached, an admin opens it to see it
+    /// move.
+    void handleGetGroupAdmin(JSONValue msg)
+    {
+        import std.algorithm.searching : canFind;
+        import std.uni : asLowerCase;
+        import std.uri : encodeComponent;
+
+        string groupId = stringField(msg, "group_id");
+        string list = stringField(msg, "list");
+        string query = stringField(msg, "query");
+        long offset;
+        if (const(JSONValue)* v = "offset" in msg)
+            if (v.type == JSONType.integer)
+                offset = v.integer;
+
+        void sendPage(JSONValue[] entries, bool more, string error)
+        {
+            JSONValue result = JSONValue([
+                "type":     JSONValue("group_admin"),
+                "group_id": JSONValue(groupId),
+                "list":     JSONValue(list),
+                "offset":   JSONValue(offset),
+                "query":    JSONValue(query),
+                "success":  JSONValue(error.length == 0),
+            ]);
+            if (error.length > 0)
+                result["error"] = JSONValue(error);
+            else
+            {
+                result["entries"] = JSONValue(entries);
+                result["more"] = JSONValue(more);
+            }
+            sendLine(result.toString() ~ "\n");
+        }
+
+        if (isGroupId(groupId) == false)
+        {
+            sendPage(null, false, "Not a group ID");
+            return;
+        }
+        if (canFind(groupAdminLists, list) == false)
+        {
+            sendPage(null, false, "Unknown group list: " ~ list);
+            return;
+        }
+        if (offset < 0 || offset > 100_000 || query.length > 64)
+        {
+            sendPage(null, false, "Bad page");
+            return;
+        }
+        // VRChat refuses a shorter search outright.
+        if (query.length > 0 && (list != "members" || query.length < 3))
+        {
+            sendPage(null, false, "Search needs 3 characters, and only members can be searched");
+            return;
+        }
+
+        /// Page `raw` shaped for the reply.
+        JSONValue[] shape(const(JSONValue)[] raw)
+        {
+            JSONValue[] entries;
+            foreach (ref const(JSONValue) e; raw)
+                entries ~= list == "audit" ? buildAuditEntry(e) : buildAdminMember(e);
+            return entries;
+        }
+
+        if (server.standIn)
+        {
+            JSONValue[] all;
+            foreach (JSONValue e; server.standIn.groupAdmin(groupId, list))
+            {
+                string shown = stringField(e, "displayName");
+                if (JSONValue* u = "user" in e)
+                    if (u.type == JSONType.object)
+                        shown = stringField(*u, "displayName");
+                if (query.length == 0 || canFind(asLowerCase(shown), asLowerCase(query)))
+                    all ~= e;
+            }
+            size_t from = cast(size_t) offset < all.length ? cast(size_t) offset : all.length;
+            size_t to = from + GROUP_ADMIN_PAGE < all.length ? from + GROUP_ADMIN_PAGE : all.length;
+            sendPage(shape(all[from .. to]), to < all.length, null);
+            return;
+        }
+
+        if (server.httpClient is null || server.apiMutex is null)
+        {
+            sendPage(null, false, server.noClientError());
+            return;
+        }
+
+        string page = "n=" ~ GROUP_ADMIN_PAGE.to!string ~ "&offset=" ~ offset.to!string;
+        string path = "/groups/" ~ groupId;
+        switch (list)
+        {
+            case "members":
+                path ~= query.length > 0
+                    ? "/members/search?query=" ~ encodeComponent(query) ~ "&" ~ page
+                    : "/members?" ~ page;
+                break;
+            case "bans":     path ~= "/bans?" ~ page; break;
+            case "requests": path ~= "/requests?" ~ page; break;
+            default:         path ~= "/auditLogs?" ~ page; break;
+        }
+
+        server.apiMutex.lock();
+        scope(exit) server.apiMutex.unlock();
+
+        if (server.rateLimiter && server.rateLimiter.isBlocked())
+        {
+            sendPage(null, false, "Rate limited by VRChat, try again later");
+            return;
+        }
+
+        try
+        {
+            HTTPResponse resp = server.httpClient.get(path);
+            logDebugging("getGroupAdmin: VRC GET %s -> HTTP %d", path, resp.code);
+            if (server.rateLimiter)
+            {
+                server.rateLimiter.update(resp);
+                server.broadcastStatus();
+            }
+            if (resp.code < 200 || resp.code >= 300)
+            {
+                sendPage(null, false, vrchatError(resp));
+                return;
+            }
+
+            // Plain lists are arrays, search and the audit log wrap theirs.
+            JSONValue json = parseJSON(resp.text);
+            const(JSONValue)* found = &json;
+            if (json.type == JSONType.object)
+                found = "results" in json;
+            if (found && found.type == JSONType.array)
+            {
+                bool more = found.array.length == GROUP_ADMIN_PAGE;
+                if (json.type == JSONType.object)
+                    if (const(JSONValue)* v = "hasNext" in json)
+                        more = v.type == JSONType.true_;
+                sendPage(shape(found.array), more, null);
+            }
+            else
+                sendPage(null, false, "Unexpected group list response");
+        }
+        catch (Exception e)
+        {
+            sendPage(null, false, e.msg);
+        }
+    }
+
+    /// Run one admin action on a member or join request of a group. Replies
+    /// with `group_admin_result`.
+    void handleGroupAdmin(JSONValue msg)
+    {
+        string groupId = stringField(msg, "group_id");
+        string action = stringField(msg, "action");
+        string userId = stringField(msg, "user_id");
+        string roleId = stringField(msg, "role_id");
+        string name = groupName(groupId);
+
+        void sendResult(bool success, string error)
+        {
+            JSONValue result = JSONValue([
+                "type":     JSONValue("group_admin_result"),
+                "success":  JSONValue(success),
+                "action":   JSONValue(action),
+                "group_id": JSONValue(groupId),
+                "user_id":  JSONValue(userId),
+                "name":     JSONValue(name),
+            ]);
+            if (roleId.length > 0)
+                result["role_id"] = JSONValue(roleId);
+            if (error.length > 0)
+                result["error"] = JSONValue(error);
+            sendLine(result.toString() ~ "\n");
+        }
+
+        if (isGroupId(groupId) == false)
+        {
+            sendResult(false, "Not a group ID");
+            return;
+        }
+        if (isUserId(userId) == false)
+        {
+            sendResult(false, "Not a user ID");
+            return;
+        }
+
+        string base = "/groups/" ~ groupId;
+        string method, path, payload;
+        switch (action)
+        {
+            case "accept", "reject", "block":
+                method = "PUT";
+                path = base ~ "/requests/" ~ userId;
+                JSONValue answer = JSONValue([ "action": JSONValue(action == "accept" ? "accept" : "reject") ]);
+                if (action == "block")
+                    answer["block"] = JSONValue(true);
+                payload = answer.toString();
+                break;
+            case "kick":
+                method = "DELETE";
+                path = base ~ "/members/" ~ userId;
+                break;
+            case "ban":
+                method = "POST";
+                path = base ~ "/bans";
+                payload = JSONValue([ "userId": JSONValue(userId) ]).toString();
+                break;
+            case "unban":
+                method = "DELETE";
+                path = base ~ "/bans/" ~ userId;
+                break;
+            case "add_role", "remove_role":
+                if (isGroupRoleId(roleId) == false)
+                {
+                    sendResult(false, "Not a role ID");
+                    return;
+                }
+                method = action == "add_role" ? "PUT" : "DELETE";
+                path = base ~ "/members/" ~ userId ~ "/roles/" ~ roleId;
+                payload = "{}";
+                break;
+            default:
+                sendResult(false, "Unknown group admin action: " ~ action);
+                return;
+        }
+
+        if (server.httpClient is null || server.apiMutex is null)
+        {
+            sendResult(false, server.noClientError());
+            return;
+        }
+
+        server.apiMutex.lock();
+        scope(exit) server.apiMutex.unlock();
+
+        if (server.rateLimiter && server.rateLimiter.isBlocked())
+        {
+            sendResult(false, "Rate limited by VRChat, try again later");
+            return;
+        }
+
+        try
+        {
+            HTTPResponse resp;
+            switch (method)
+            {
+                case "PUT":  resp = server.httpClient.putJSON(path, payload); break;
+                case "POST": resp = server.httpClient.postJSON(path, payload); break;
+                default:     resp = server.httpClient.del(path); break;
+            }
+            logDebugging("handleGroupAdmin: %s %s -> HTTP %d", method, path, resp.code);
+            if (server.rateLimiter)
+            {
+                server.rateLimiter.update(resp);
+                server.broadcastStatus();
+            }
+            if (resp.code < 200 || resp.code >= 300)
+            {
+                sendResult(false, vrchatError(resp));
+                return;
+            }
+
+            // The member count on the pane just moved.
+            server.groupProfiles.forget(groupId);
+            sendResult(true, null);
         }
         catch (Exception e)
         {

@@ -75,6 +75,10 @@ enum long PROTOCOL_FRIEND_REQUESTS = 20;
 /// (`notification_action` with `inventory_item_id`).
 enum long PROTOCOL_BOOP_ITEMS = 21;
 
+/// Minimum server protocol version for group admin (`get_group_admin`,
+/// `group_admin`) and group pages carrying roles and permissions.
+enum long PROTOCOL_GROUP_ADMIN = 22;
+
 /// How many events to ask a catch-up for.
 ///
 /// The feed keeps `FEED_CAPACITY` entries and back-fills the rest a page at a
@@ -379,6 +383,39 @@ class ServerConnection
         ]);
         if (value.length > 0)
             msg["value"] = JSONValue(value);
+        sendMessage(msg);
+    }
+
+    /// Request one page of a group's admin list `list` from `offset`, `query`
+    /// searching members. Server replies with `group_admin`. Requires
+    /// PROTOCOL_GROUP_ADMIN.
+    void requestGroupAdmin(string groupId, string list, long offset, string query)
+    {
+        logDebugging("requestGroupAdmin: group=%s list=%s offset=%d", groupId, list, offset);
+        JSONValue msg = JSONValue([
+            "type": JSONValue("get_group_admin"),
+            "group_id": JSONValue(groupId),
+            "list": JSONValue(list),
+            "offset": JSONValue(offset),
+        ]);
+        if (query.length > 0)
+            msg["query"] = JSONValue(query);
+        sendMessage(msg);
+    }
+
+    /// Run admin action `action` on member or requester `userId`, `roleId` for
+    /// the role actions. Server replies with `group_admin_result`.
+    void sendGroupAdmin(string groupId, string action, string userId, string roleId)
+    {
+        logDebugging("sendGroupAdmin: group=%s action=%s user=%s", groupId, action, userId);
+        JSONValue msg = JSONValue([
+            "type": JSONValue("group_admin"),
+            "group_id": JSONValue(groupId),
+            "action": JSONValue(action),
+            "user_id": JSONValue(userId),
+        ]);
+        if (roleId.length > 0)
+            msg["role_id"] = JSONValue(roleId);
         sendMessage(msg);
     }
 

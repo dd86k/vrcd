@@ -748,3 +748,11 @@ select.note-input { padding: 0 .6rem; }
 .chip:disabled { opacity: .45; cursor: default; }
 /* A rule that is switched off. */
 .row.off .who { opacity: .55; }
+
+/* A member's roles, opened under their row in the group admin pane. */
+.admin-roles { padding: .5rem .85rem; background: var(--panel);
+    border-top: 1px solid var(--line); margin: 0; }
+.admin-acts { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 .85rem .6rem 3.55rem;
+    background: var(--panel); }
+.admin-acts .act { flex: none; width: auto; min-height: 2.5rem; padding: 0 1rem; font-size: .8rem; }
+.row.audit .n, .row.audit .d { white-space: normal; }

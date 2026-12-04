@@ -56,6 +56,8 @@ struct MockEvent
 ///   the rest only answer when their pane is opened.
 /// - `announcements`: each group's current announcement, as VRChat's
 ///   announcement object. `groupId` picks the group.
+/// - `groupAdmin`: per group ID, `members`, `bans`, `requests` and `audit`
+///   as VRChat lists them, for the admin view.
 /// - `files`: your uploads (icons, gallery, stickers, emoji), as VRChat's file
 ///   objects. `tags` picks the section and `versions` the picture.
 /// - `prints`, `inventory`: as VRChat lists them. An inventory item with
@@ -84,6 +86,8 @@ struct MockScenario
     JSONValue[string] groups;
     /// Announcement objects by group ID.
     JSONValue[string] announcements;
+    /// Admin lists by group ID, each an object of arrays by list name.
+    JSONValue[string] groupAdmin;
     /// Profiles by user ID, `users` winning over the roster and self.
     JSONValue[string] users;
     /// Absolute, or null when the file sets none.
@@ -143,6 +147,17 @@ MockScenario loadScenario(string path)
         if (id is null || id.type != JSONType.string || id.str.length == 0)
             throw new Exception("announcements[" ~ i.to!string ~ "]: 'groupId' is missing or not a string");
         s.announcements[id.str] = entry;
+    }
+    if (const(JSONValue)* v = "groupAdmin" in root)
+    {
+        if (v.type != JSONType.object)
+            throw new Exception("'groupAdmin' is not an object");
+        foreach (string id, ref const(JSONValue) lists; v.object)
+        {
+            if (lists.type != JSONType.object)
+                throw new Exception("groupAdmin." ~ id ~ ": not an object");
+            s.groupAdmin[id] = lists;
+        }
     }
 
     if (s.self.type == JSONType.object)
@@ -431,6 +446,16 @@ class MockStandIn : StandIn
         if (groupId in s.groups)
             return JSONValue.emptyObject;
         return JSONValue.init;
+    }
+
+    JSONValue[] groupAdmin(string groupId, string list)
+    {
+        JSONValue[] entries;
+        if (JSONValue* lists = groupId in s.groupAdmin)
+            if (JSONValue* v = list in *lists)
+                if (v.type == JSONType.array)
+                    entries = v.array;
+        return entries;
     }
 
     ImageResult image(string fileId)

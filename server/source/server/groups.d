@@ -2,7 +2,8 @@
 ///
 /// The list is fetched on a front-end's first `get_groups`, then kept current
 /// from `group-joined`, `group-left` and `group-member-updated` and from our own
-/// actions. Only member-side state is held here: no roles, bans or audit logs.
+/// actions. Only member-side state is held here. Admin lists (members, bans,
+/// join requests, audit log) are only shaped here, never kept.
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear
@@ -248,6 +249,7 @@ JSONValue buildGroupProfile(ref const(JSONValue) g)
             }
     }
 
+    p["roles"] = groupRoles(g);
     p["myMember"] = JSONValue([
         "isRepresenting":              JSONValue(flag(*m, "isRepresenting")),
         "isSubscribedToAnnouncements": JSONValue(flag(*m, "isSubscribedToAnnouncements", true)),
@@ -255,10 +257,139 @@ JSONValue buildGroupProfile(ref const(JSONValue) g)
         "joinedAt":                    JSONValue(text(*m, "joinedAt")),
         "membershipStatus":            JSONValue(text(*m, "membershipStatus")),
         "roles":                       JSONValue(roles),
+        "permissions":                 JSONValue(strings(*m, "permissions")),
     ]);
     if (text(g, "membershipStatus").length == 0)
         p["membershipStatus"] = JSONValue(text(*m, "membershipStatus"));
     return p;
+}
+
+/// Roles of a full group object as `{id, name, isManagementRole}`, in VRChat's
+/// order.
+private JSONValue groupRoles(ref const(JSONValue) g)
+{
+    const(JSONValue)*[] found;
+    if (const(JSONValue)* r = "roles" in g)
+        if (r.type == JSONType.array)
+            foreach (ref const(JSONValue) role; r.array)
+                if (text(role, "id").length > 0 && text(role, "name").length > 0)
+                    found ~= &role;
+    sort!((a, b) => number(*a, "order") < number(*b, "order"))(found);
+
+    JSONValue[] list;
+    foreach (const(JSONValue)* role; found)
+        list ~= JSONValue([
+            "id":               JSONValue(text(*role, "id")),
+            "name":             JSONValue(text(*role, "name")),
+            "isManagementRole": JSONValue(flag(*role, "isManagementRole")),
+        ]);
+    return JSONValue(list);
+}
+
+/// Admin lists `get_group_admin` pages through.
+immutable string[] groupAdminLists = [ "members", "bans", "requests", "audit" ];
+
+/// Entries per page of an admin list. VRChat allows up to 100.
+enum int GROUP_ADMIN_PAGE = 50;
+
+/// Whether this is a group role ID safe to put in a URL path.
+bool isGroupRoleId(string value)
+{
+    import std.ascii : isAlphaNum;
+
+    if (value.length < 6 || value.length > 64 || startsWith(value, "grol_") == false)
+        return false;
+
+    foreach (char c; value)
+    {
+        if (isAlphaNum(c) == false && c != '-' && c != '_')
+            return false;
+    }
+    return true;
+}
+
+/// Entry of a member, ban or join request list from a VRChat GroupMember.
+JSONValue buildAdminMember(ref const(JSONValue) m)
+{
+    JSONValue user = JSONValue.emptyObject;
+    if (const(JSONValue)* u = "user" in m)
+        if (u.type == JSONType.object)
+            user = *u;
+
+    string userId = text(m, "userId");
+    if (userId.length == 0)
+        userId = text(user, "id");
+
+    // Same order as a friend's picture: the override, the icon, the avatar.
+    UserImage picture;
+    foreach (string field; [ "profilePicOverride", "iconUrl", "thumbnailUrl",
+        "currentAvatarThumbnailImageUrl" ])
+    {
+        picture = parseImageURL(text(user, field));
+        if (picture.fileId.length > 0)
+            break;
+    }
+
+    // Management roles are listed apart, but a reader wants them all.
+    string[] roleIds = strings(m, "roleIds");
+    foreach (string id; strings(m, "mRoleIds"))
+    {
+        bool known;
+        foreach (string have; roleIds)
+            known = known || have == id;
+        if (known == false)
+            roleIds ~= id;
+    }
+
+    return JSONValue([
+        "userId":           JSONValue(userId),
+        "displayName":      JSONValue(text(user, "displayName")),
+        "imageFileId":      JSONValue(picture.fileId),
+        "imageVersion":     JSONValue(picture.fileVersion),
+        "roleIds":          JSONValue(roleIds),
+        "membershipStatus": JSONValue(text(m, "membershipStatus")),
+        "joinedAt":         JSONValue(text(m, "joinedAt")),
+        "bannedAt":         JSONValue(text(m, "bannedAt")),
+        "createdAt":        JSONValue(text(m, "createdAt")),
+        "managerNotes":     JSONValue(text(m, "managerNotes")),
+    ]);
+}
+
+/// Entry of the audit log from a VRChat GroupAuditLogEntry.
+JSONValue buildAuditEntry(ref const(JSONValue) a)
+{
+    return JSONValue([
+        "id":               JSONValue(text(a, "id")),
+        "createdAt":        JSONValue(text(a, "created_at")),
+        "eventType":        JSONValue(text(a, "eventType")),
+        "actorId":          JSONValue(text(a, "actorId")),
+        "actorDisplayName": JSONValue(text(a, "actorDisplayName")),
+        "targetId":         JSONValue(text(a, "targetId")),
+        "description":      JSONValue(text(a, "description")),
+    ]);
+}
+
+unittest
+{
+    assert(isGroupRoleId("grol_0d2f6e2a-1234"));
+    assert(isGroupRoleId("grp_0d2f6e2a") == false);
+    assert(isGroupRoleId("grol_../x") == false);
+
+    JSONValue m = parseJSON(`{"userId":"usr_a","roleIds":["grol_1"],
+        "mRoleIds":["grol_2","grol_1"],"joinedAt":"2026-01-02T00:00:00.000Z",
+        "user":{"displayName":"A",
+            "iconUrl":"https://api.vrchat.cloud/api/1/file/file_ddd/4/file"}}`);
+    JSONValue e = buildAdminMember(m);
+    assert(e["userId"].str == "usr_a" && e["displayName"].str == "A");
+    assert(e["roleIds"].array.length == 2);
+    assert(e["imageFileId"].str == "file_ddd" && e["imageVersion"].integer == 4);
+
+    JSONValue a = parseJSON(`{"id":"gaud_1","created_at":"2026-01-02T00:00:00.000Z",
+        "eventType":"group.member.remove","actorDisplayName":"B",
+        "description":"B removed A"}`);
+    JSONValue entry = buildAuditEntry(a);
+    assert(entry["createdAt"].str == "2026-01-02T00:00:00.000Z");
+    assert(entry["description"].str == "B removed A");
 }
 
 /// Build the `group_announcement` payload from
@@ -532,8 +663,8 @@ unittest
         "id":"grp_x","name":"X","shortCode":"XX","discriminator":"0001",
         "links":["https://a",""],"membershipStatus":"member",
         "bannerUrl":"https://api.vrchat.cloud/api/1/file/file_bbb/1/file",
-        "roles":[{"id":"grol_1","name":"Member"},{"id":"grol_2","name":"Mod"}],
-        "myMember":{"roleIds":["grol_2"],"isRepresenting":true,
+        "roles":[{"id":"grol_2","name":"Mod","order":1},{"id":"grol_1","name":"Member","order":0}],
+        "myMember":{"roleIds":["grol_2"],"permissions":["group-bans-manage"],"isRepresenting":true,
                     "visibility":"visible","membershipStatus":"member"}
     }`);
     assert(isMemberOf(g));
@@ -543,6 +674,8 @@ unittest
     assert(p["bannerFileId"].str == "file_bbb");
     assert(p["myMember"]["roles"].array.length == 1);
     assert(p["myMember"]["roles"][0].str == "Mod");
+    assert(p["myMember"]["permissions"][0].str == "group-bans-manage");
+    assert(p["roles"].array.length == 2 && p["roles"][0]["name"].str == "Member");
     // Missing means subscribed, VRChat's default.
     assert(p["myMember"]["isSubscribedToAnnouncements"].type == JSONType.true_);
 

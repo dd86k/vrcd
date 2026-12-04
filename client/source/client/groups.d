@@ -24,6 +24,14 @@ struct GroupEntry
     string ownerId;       /// usr_... of the owner
 }
 
+/// One role of a group.
+struct GroupRole
+{
+    string id;             /// grol_...
+    string name;
+    bool isManagementRole; /// Comes with admin permissions
+}
+
 /// One group's page (`group` message).
 struct GroupProfile
 {
@@ -52,6 +60,8 @@ struct GroupProfile
     string visibility;
     string joinedAt;
     string[] roles;          /// Role names
+    string[] permissions;    /// What your roles let you do, `*` for everything
+    GroupRole[] roleList;    /// Every role of the group, in VRChat's order
 }
 
 /// A group's current announcement (`group_announcement` message). All empty
@@ -184,6 +194,10 @@ GroupProfile parseGroupProfile(ref const(JSONValue) j)
 
     if (j.type == JSONType.object)
     {
+        if (const(JSONValue)* r = "roles" in j)
+            if (r.type == JSONType.array)
+                foreach (ref const(JSONValue) role; r.array)
+                    p.roleList ~= GroupRole(text(role, "id"), text(role, "name"), flag(role, "isManagementRole"));
         if (const(JSONValue)* m = "myMember" in j)
         {
             if (m.type == JSONType.object)
@@ -194,6 +208,7 @@ GroupProfile parseGroupProfile(ref const(JSONValue) j)
                 p.visibility = text(*m, "visibility");
                 p.joinedAt = text(*m, "joinedAt");
                 p.roles = strings(*m, "roles");
+                p.permissions = strings(*m, "permissions");
             }
         }
     }
@@ -283,4 +298,158 @@ string groupActionLabel(string action, string membership)
         case "leave":          return "Left group";
         default:               return "Group action";
     }
+}
+
+/// Admin lists of a group, in strip order, as `get_group_admin` names them.
+immutable string[4] groupAdminLists = ["requests", "members", "bans", "audit"];
+
+/// Entries per admin list page, as vrcd-server asks VRChat for them.
+enum long GROUP_ADMIN_PAGE = 50;
+
+/// Captions of `groupAdminLists`, in order.
+immutable string[4] groupAdminCaptions = ["REQUESTS", "MEMBERS", "BANS", "AUDIT LOG"];
+
+/// Whether `permissions` hold any of `needs`, `*` holding them all.
+bool groupPermits(const(string)[] permissions, const(string)[] needs)
+{
+    foreach (string have; permissions)
+    {
+        if (have == "*")
+            return true;
+        foreach (string want; needs)
+            if (have == want)
+                return true;
+    }
+    return false;
+}
+
+/// Permissions that open admin list `list`. VRChat refuses what they do not
+/// cover, so these only decide what is offered.
+const(string)[] groupAdminNeeds(string list)
+{
+    switch (list)
+    {
+    case "requests": return ["group-members-manage"];
+    case "members":  return ["group-members-manage", "group-members-remove", "group-bans-manage",
+        "group-roles-assign"];
+    case "bans":     return ["group-bans-manage"];
+    case "audit":    return ["group-audit-view"];
+    default:         return null;
+    }
+}
+
+/// Admin lists `permissions` open, in strip order.
+string[] groupAdminListsFor(const(string)[] permissions)
+{
+    string[] open;
+    foreach (string list; groupAdminLists)
+        if (groupPermits(permissions, groupAdminNeeds(list)))
+            open ~= list;
+    return open;
+}
+
+/// One entry of an admin list: a member, requester or ban, or an audit log
+/// line. Fields the list does not use are empty.
+struct GroupAdminEntry
+{
+    string userId;       /// usr_..., or empty for an audit line
+    string displayName;
+    string imageFileId;  /// picture for the image proxy, or empty
+    long imageVersion;
+    string[] roleIds;    /// members only
+    string joinedAt;     /// members
+    string bannedAt;     /// bans
+    string createdAt;    /// when asked to join, or when an audit line happened
+    string eventType;    /// audit, VRChat's name for what happened
+    string actorName;    /// audit, who did it
+    string description;  /// audit, VRChat's own sentence for it
+}
+
+/// One page of an admin list (`group_admin` message).
+struct GroupAdminPage
+{
+    GroupAdminEntry[] entries;
+    bool more; /// a next page exists
+}
+
+/// Cache of fetched admin pages, keyed by `groupAdminKey`.
+alias GroupAdminCache = CacheOf!GroupAdminPage;
+/// ditto
+alias GroupAdminLookup = LookupOf!GroupAdminPage;
+
+/// Cache key of a page of list `list` of group `groupId` from `offset`, `query` the member search.
+string groupAdminKey(string groupId, string list, long offset, string query)
+{
+    import std.conv : to;
+
+    return groupId ~ "/" ~ list ~ "/" ~ offset.to!string ~ "/" ~ query;
+}
+
+/// Parse the entries and `more` of a `group_admin` message.
+GroupAdminPage parseGroupAdminPage(ref const(JSONValue) j)
+{
+    GroupAdminPage page;
+    page.more = flag(j, "more");
+    if (j.type != JSONType.object)
+        return page;
+    if (const(JSONValue)* list = "entries" in j)
+    {
+        if (list.type != JSONType.array)
+            return page;
+        foreach (ref const(JSONValue) e; list.array)
+        {
+            GroupAdminEntry a;
+            a.userId       = text(e, "userId");
+            a.displayName  = text(e, "displayName");
+            a.imageFileId  = text(e, "imageFileId");
+            a.imageVersion = number(e, "imageVersion");
+            a.roleIds      = strings(e, "roleIds");
+            a.joinedAt     = text(e, "joinedAt");
+            a.bannedAt     = text(e, "bannedAt");
+            a.createdAt    = text(e, "createdAt");
+            a.eventType    = text(e, "eventType");
+            a.actorName    = text(e, "actorDisplayName");
+            a.description  = text(e, "description");
+            page.entries ~= a;
+        }
+    }
+    return page;
+}
+
+/// Feed wording for an admin action that went through.
+string groupAdminLabel(string action)
+{
+    switch (action)
+    {
+        case "accept":      return "Join request accepted";
+        case "reject":      return "Join request rejected";
+        case "block":       return "Join requests blocked";
+        case "kick":        return "Kicked from group";
+        case "ban":         return "Banned from group";
+        case "unban":       return "Unbanned from group";
+        case "add_role":    return "Role given";
+        case "remove_role": return "Role taken";
+        default:            return "Group admin action";
+    }
+}
+
+unittest
+{
+    assert(groupPermits(["*"], ["group-audit-view"]));
+    assert(groupPermits(["group-bans-manage"], ["group-audit-view"]) == false);
+    assert(groupAdminListsFor(["group-bans-manage"]) == ["members", "bans"]);
+    assert(groupAdminListsFor(null).length == 0);
+
+    JSONValue msg = parseJSON(`{"type":"group_admin","more":true,"entries":[
+        {"userId":"usr_a","displayName":"A","roleIds":["grol_1"]},
+        {"description":"B banned C","actorDisplayName":"B"}]}`);
+    GroupAdminPage page = parseGroupAdminPage(msg);
+    assert(page.more && page.entries.length == 2);
+    assert(page.entries[0].roleIds == ["grol_1"] && page.entries[1].actorName == "B");
+
+    JSONValue pane = parseJSON(`{"id":"grp_a","roles":[{"id":"grol_1","name":"Mod","isManagementRole":true}],
+        "myMember":{"permissions":["group-roles-assign"]}}`);
+    GroupProfile p = parseGroupProfile(pane);
+    assert(p.roleList.length == 1 && p.roleList[0].isManagementRole);
+    assert(p.permissions == ["group-roles-assign"]);
 }

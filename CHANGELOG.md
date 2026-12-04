@@ -10,7 +10,8 @@ Rules:
 
 ## v0.6.0
 
-New client front-end on dentrite, and profile editing in the client.
+New client front-end on dentrite, profile editing in the client, and group
+admin tools.
 
 dentrite is a signal-driven, hybrid retained-mode UI library for D with proper
 widgets, AccessKit for accessbility, dead accent keys, and only redraws on
@@ -36,6 +37,8 @@ screen when necessary.
   `--screenshot`.
 - Removes `--cli` and `--version`, which did nothing.
 - BOOP BACK offers your uploaded emoji again, and exclusive ones.
+- Group admin (ADMIN on a group you moderate): answer join requests, search
+  members, give and take roles, kick, ban and unban, and read the audit log.
 
 ### Server
 
@@ -43,16 +46,22 @@ screen when necessary.
   the failure instead of leaving the notification waiting.
 - Mock scenarios can ask for a sign-in (`signIn`).
 - Boops can be sent with an exclusive emoji.
+- Group admin: join requests, members, bans and the audit log, a page at a
+  time, and the actions on them.
+- Mock scenarios can carry a group's admin lists (`groupAdmin`).
 
 ### Web
 
 - Friends and Friends+ instances are no longer labelled the wrong way round.
 - BOOP BACK offers exclusive emoji.
+- Group admin, same as the client.
 
 ### API
 
 - Protocol version 21: `notification_action` takes `inventory_item_id` on a
   `boop`.
+- Protocol version 22: group admin (`get_group_admin`, `group_admin`), and
+  `group` carries the group's roles and your permissions.
 
 ### Packaging
 

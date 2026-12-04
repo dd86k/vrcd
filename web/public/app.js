@@ -3497,7 +3497,8 @@ function renderGroups(body) {
 
 function groupRow(g) {
     var row = el("button", "row");
-    if (view.sel && view.sel.kind === "group" && view.sel.id === g.id)
+    if (view.sel && (view.sel.kind === "group" || view.sel.kind === "groupadmin") &&
+        view.sel.id === g.id)
         row.classList.add("on");
     row.appendChild(groupIcon(g, false));
 
@@ -3589,6 +3590,12 @@ function detailGroup(body, id, name) {
             openAnnouncement(id, g.name);
         };
         news.appendChild(read);
+        // Its own pane, away from the buttons about your own membership.
+        if (member && adminLists(mine).length) {
+            var admin = el("button", "act", "ADMIN");
+            admin.onclick = function () { openGroupAdmin(id, g.name); };
+            news.appendChild(admin);
+        }
         body.appendChild(news);
     }
 
@@ -3759,6 +3766,434 @@ function reportGroupAction(seeding) {
         showToast("Requested to join " + name, false);
     else
         showToast((GROUP_DONE[result.action] || "Done") + " " + name, false);
+}
+
+/* --------------------------------------------------------- group admin */
+
+/* Join requests, members, bans and the audit log, in a pane of their own
+   opened from the group's. Pages come from /api/groupadmin/page on the same
+   terms as a group pane, and are dropped whenever an admin action lands so
+   the next look asks again. */
+
+/* The lists in strip order, each with the permissions that open it. VRChat
+   refuses what a permission does not cover, so these only decide what is
+   offered. */
+var GROUP_ADMIN_LISTS = [
+    { list: "requests", label: "REQUESTS", needs: ["group-members-manage"] },
+    { list: "members", label: "MEMBERS", needs: ["group-members-manage",
+        "group-members-remove", "group-bans-manage", "group-roles-assign"] },
+    { list: "bans", label: "BANS", needs: ["group-bans-manage"] },
+    { list: "audit", label: "AUDIT LOG", needs: ["group-audit-view"] }
+];
+
+/* Toast wording once an admin action went through. The person follows. */
+var GROUP_ADMIN_DONE = {
+    accept: "Accepted", reject: "Rejected", block: "Blocked", kick: "Kicked",
+    ban: "Banned", unban: "Unbanned", add_role: "Role given to",
+    remove_role: "Role taken from"
+};
+
+/* Pages by `adminKey`, their errors, and those on their way. */
+var adminPages = {};
+var adminPageErrors = {};
+var adminPageWaiting = {};
+/* Where the admin pane stands. `search` is what is typed, `query` what was
+   asked for. */
+var adminView = { group: "", list: "", offset: 0, query: "", search: "" };
+/* "group|user" with an action in flight. */
+var pendingAdmin = {};
+/* Member whose roles are open for editing, or "". */
+var adminRolesOpen = "";
+/* `group_admin.serial` as last seen. */
+var lastAdminSerial = -1;
+
+/* Whether membership `mine` holds any of `needs`. */
+function groupPermitted(mine, needs) {
+    var perms = (mine && mine.permissions) || [];
+    if (perms.indexOf("*") >= 0) return true;
+    return needs.some(function (p) { return perms.indexOf(p) >= 0; });
+}
+
+/* Admin lists membership `mine` opens, none on a vrcd-server before 22. */
+function adminLists(mine) {
+    if (state.server_version < 22) return [];
+    return GROUP_ADMIN_LISTS.filter(function (l) { return groupPermitted(mine, l.needs); });
+}
+
+function adminKey(id, list, offset, query) {
+    return id + "/" + list + "/" + offset + "/" + query;
+}
+
+/* Held page, or null with a fetch started. */
+function adminPageFor(id, list, offset, query) {
+    var key = adminKey(id, list, offset, query);
+    if (adminPages[key]) return adminPages[key];
+    if (adminPageWaiting[key]) return null;
+
+    var failed = adminPageErrors[key];
+    if (failed && Date.now() - failed.at < PROFILE_ERROR_MS) return null;
+
+    adminPageWaiting[key] = true;
+    fetchAdminPage(key, { group_id: id, list: list, offset: offset, query: query,
+        fresh: failed !== undefined }, PROFILE_TRIES);
+    return null;
+}
+
+/* Last fetch error for this page, or "" while one is on its way. */
+function adminPageError(key) {
+    if (adminPageWaiting[key]) return "";
+    var failed = adminPageErrors[key];
+    return failed ? failed.error : "";
+}
+
+function fetchAdminPage(key, ask, tries) {
+    fetch("/api/groupadmin/page", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ask)
+    }).then(function (r) {
+        if (r.status === 401) { location.href = "/login"; return null; }
+        if (r.status === 202) {
+            // Only the first ask drops what the link holds.
+            ask.fresh = false;
+            if (tries > 0)
+                setTimeout(function () { fetchAdminPage(key, ask, tries - 1); }, PROFILE_RETRY_MS);
+            else
+                adminPageDone(key, null, "vrcd-server did not answer in time");
+            return null;
+        }
+        return r.json().then(function (body) {
+            if (r.ok) adminPageDone(key, body, null);
+            else adminPageDone(key, null, body.error || "List unavailable");
+            return null;
+        });
+    }).catch(function () {
+        adminPageDone(key, null, "Could not reach the vrcd web server");
+    });
+}
+
+function adminPageDone(key, page, error) {
+    delete adminPageWaiting[key];
+    if (page) {
+        adminPages[key] = page;
+        delete adminPageErrors[key];
+    } else {
+        adminPageErrors[key] = { error: error, at: Date.now() };
+    }
+    if (view.sel && view.sel.kind === "groupadmin") renderDetail();
+}
+
+/* Drop every held page of group `id`, fetched again with `fresh` so the link
+   asks vrcd-server too. */
+function dropAdminPages(id) {
+    var prefix = id + "/";
+    Object.keys(adminPages).forEach(function (key) {
+        if (key.indexOf(prefix) !== 0) return;
+        delete adminPages[key];
+        adminPageErrors[key] = { error: "", at: 0 };
+    });
+}
+
+/* Open the admin pane of group `id`, where it was left when it is the same. */
+function openGroupAdmin(id, name) {
+    if (adminView.group !== id) {
+        adminView = { group: id, list: "", offset: 0, query: "", search: "" };
+        adminRolesOpen = "";
+    }
+    select({ kind: "groupadmin", id: id, name: name });
+}
+
+function detailGroupAdmin(body, id, name) {
+    var full = groupFor(id);
+    var g = full || listedGroup(id) || {};
+    var groupName = g.name || name || id;
+    document.getElementById("detailTitle").textContent = "Admin";
+
+    var head = el("button", "row");
+    head.appendChild(groupIcon({ name: groupName, iconFileId: g.iconFileId,
+        iconVersion: g.iconVersion }, false));
+    var who = el("div", "who");
+    who.appendChild(el("div", "n", groupName));
+    who.appendChild(el("div", "d", "Back to the group"));
+    head.appendChild(who);
+    head.onclick = function () { select({ kind: "group", id: id, name: groupName }); };
+    var top = el("div", "flat");
+    top.appendChild(head);
+    body.appendChild(top);
+
+    if (full === null) {
+        body.appendChild(el("div", "hint", groupPaneError(id) || "Loading group..."));
+        return;
+    }
+    var lists = adminLists(full.myMember);
+    if (lists.length === 0) {
+        body.appendChild(el("div", "hint", state.server_version < 22
+            ? "This vrcd-server is too old for group admin."
+            : "You have no admin rights in this group."));
+        return;
+    }
+    if (lists.every(function (l) { return l.list !== adminView.list; })) {
+        adminView.list = lists[0].list;
+        adminView.offset = 0;
+    }
+
+    var chips = el("div", "chips wrap");
+    lists.forEach(function (l) {
+        var on = l.list === adminView.list;
+        var chip = el("button", "chip" + (on ? " on" : ""), l.label);
+        if (on === false)
+            chip.onclick = function () {
+                adminView.list = l.list;
+                adminView.offset = 0;
+                adminRolesOpen = "";
+                armedAction = "";
+                renderDetail();
+            };
+        chips.appendChild(chip);
+    });
+    var again = el("button", "chip", "REFRESH");
+    again.onclick = function () { dropAdminPages(id); renderDetail(); };
+    chips.appendChild(again);
+    body.appendChild(chips);
+
+    var list = adminView.list;
+    var query = list === "members" ? adminView.query : "";
+    if (list === "members") adminSearch(body);
+
+    var key = adminKey(id, list, adminView.offset, query);
+    var page = adminPageFor(id, list, adminView.offset, query);
+    if (page === null) {
+        var why = adminPageError(key);
+        body.appendChild(el("div", "hint", why ? "That failed: " + why : "Loading..."));
+        if (why) {
+            var retry = el("button", "act small", "RETRY");
+            retry.onclick = function () {
+                dropAdminPages(id);
+                adminPageErrors[key] = { error: "", at: 0 };
+                renderDetail();
+            };
+            body.appendChild(retry);
+        }
+        return;
+    }
+
+    if (page.entries.length === 0)
+        body.appendChild(el("div", "hint", ADMIN_EMPTY[list]));
+    else {
+        var rows = el("div", "flat");
+        page.entries.forEach(function (entry) {
+            if (list === "audit") rows.appendChild(auditRow(entry));
+            else adminRow(rows, full, list, entry);
+        });
+        body.appendChild(rows);
+    }
+
+    if (adminView.offset > 0 || page.more) {
+        var pager = el("div", "actions");
+        var prev = el("button", "act", "PREVIOUS");
+        prev.disabled = adminView.offset === 0;
+        prev.onclick = function () {
+            adminView.offset = Math.max(0, adminView.offset - page.entries.length);
+            renderDetail();
+        };
+        var next = el("button", "act", "NEXT");
+        next.disabled = page.more !== true;
+        next.onclick = function () {
+            adminView.offset += page.entries.length;
+            renderDetail();
+        };
+        pager.appendChild(prev);
+        pager.appendChild(next);
+        body.appendChild(pager);
+    }
+}
+
+/* What an empty list says. */
+var ADMIN_EMPTY = {
+    requests: "Nobody is asking to join.",
+    members: "Nobody matches.",
+    bans: "Nobody is banned.",
+    audit: "Nothing logged."
+};
+
+/* Member search box. VRChat searches from three characters. */
+function adminSearch(body) {
+    var bar = el("div", "actions");
+    var box = el("input", "note-input");
+    box.id = "adminSearch";
+    box.type = "text";
+    box.placeholder = "Search members (3 characters or more)";
+    box.value = adminView.search;
+    box.oninput = function () { adminView.search = box.value; };
+    function run() {
+        var q = adminView.search.trim();
+        if (q.length > 0 && q.length < 3) {
+            showToast("Type at least 3 characters", true);
+            return;
+        }
+        adminView.query = q;
+        adminView.offset = 0;
+        renderDetail();
+    }
+    box.onkeydown = function (e) { if (e.key === "Enter") run(); };
+    var go = el("button", "act small", adminView.query ? "CLEAR" : "SEARCH");
+    go.onclick = function () {
+        if (adminView.query && adminView.search.trim() === adminView.query) {
+            adminView.search = "";
+        }
+        run();
+    };
+    bar.appendChild(box);
+    bar.appendChild(go);
+    body.appendChild(bar);
+}
+
+/* Names of `roleIds` in group `full`, in the group's order. */
+function roleNames(full, roleIds) {
+    return (full.roles || []).filter(function (r) {
+        return roleIds.indexOf(r.id) >= 0;
+    }).map(function (r) { return r.name; });
+}
+
+/* Row of a request, member or ban into `rows`, its actions by what
+   membership permits. A member's roles open under the row. */
+function adminRow(rows, full, list, entry) {
+    var id = full.id;
+    var mine = full.myMember;
+    var name = entry.displayName || entry.userId;
+    var busy = pendingAdmin[id + "|" + entry.userId] === true || state.connected === false;
+    var self = state.self && state.self.id === entry.userId;
+    var owner = full.ownerId === entry.userId;
+
+    var row = el("div", "row");
+    row.appendChild(avatar(name, false, entry));
+    var who = el("button", "who bare");
+    who.appendChild(el("div", "n", name));
+    var note;
+    if (list === "requests") note = "Asked " + whenDate(entry.createdAt);
+    else if (list === "bans") note = "Banned " + whenDate(entry.bannedAt || entry.createdAt);
+    else {
+        var roles = roleNames(full, entry.roleIds || []);
+        note = (owner ? "Owner" : roles.join(", ") || "Member") +
+            (entry.joinedAt ? " · joined " + whenDay(entry.joinedAt.slice(0, 10)) : "");
+    }
+    who.appendChild(el("div", "d", note));
+    who.onclick = function () { select({ kind: "person", id: entry.userId, name: name }); };
+    row.appendChild(who);
+
+    var at = id + "|" + entry.userId;
+    // Under the name, which a row of buttons beside it would squeeze out.
+    var acts = el("div", "admin-acts");
+    function act(action, label, roleId) {
+        return function (caption) {
+            var b = el("button", "act small", caption || label);
+            b.disabled = busy;
+            b.onclick = function () { groupAdminAct(action, id, entry.userId, roleId || "", b); };
+            return b;
+        };
+    }
+
+    if (list === "requests") {
+        acts.appendChild(act("accept", "ACCEPT")());
+        acts.appendChild(act("reject", "REJECT")());
+        appendArmed(acts, "block|" + at, "BLOCK", "CONFIRM BLOCK", busy, act("block", "BLOCK"));
+    } else if (list === "bans") {
+        acts.appendChild(act("unban", "UNBAN")());
+    } else if (self === false && owner === false) {
+        if (groupPermitted(mine, ["group-roles-assign"]) && (full.roles || []).length) {
+            var open = adminRolesOpen === entry.userId;
+            var roles = el("button", "act small" + (open ? " primary" : ""), "ROLES");
+            roles.onclick = function () {
+                adminRolesOpen = open ? "" : entry.userId;
+                renderDetail();
+            };
+            acts.appendChild(roles);
+        }
+        if (groupPermitted(mine, ["group-members-remove"]))
+            appendArmed(acts, "kick|" + at, "KICK", "CONFIRM KICK", busy, act("kick", "KICK"));
+        if (groupPermitted(mine, ["group-bans-manage"]))
+            appendArmed(acts, "ban|" + at, "BAN", "CONFIRM BAN", busy, act("ban", "BAN"));
+    }
+    rows.appendChild(row);
+    if (acts.childNodes.length) rows.appendChild(acts);
+
+    if (list !== "members" || adminRolesOpen !== entry.userId) return;
+    var chips = el("div", "chips wrap admin-roles");
+    full.roles.forEach(function (r) {
+        var on = (entry.roleIds || []).indexOf(r.id) >= 0;
+        var chip = el("button", "chip" + (on ? " on" : ""), r.name);
+        chip.disabled = busy;
+        chip.onclick = function () {
+            groupAdminAct(on ? "remove_role" : "add_role", id, entry.userId, r.id, chip);
+        };
+        chips.appendChild(chip);
+    });
+    rows.appendChild(chips);
+}
+
+/* Row of an audit log entry: what happened, who did it and when. */
+function auditRow(entry) {
+    var row = el("div", "row audit");
+    var who = el("div", "who");
+    who.appendChild(el("div", "n", entry.description || entry.eventType));
+    who.appendChild(el("div", "d", [entry.actorDisplayName, entry.eventType,
+        whenDate(entry.createdAt)].filter(Boolean).join(" · ")));
+    row.appendChild(who);
+    return row;
+}
+
+/* Fire and forget: the outcome arrives in the next snapshot. */
+function groupAdminAct(action, id, userId, roleId, button) {
+    var at = id + "|" + userId;
+    pendingAdmin[at] = true;
+    armedAction = "";
+    var restore = markSending(button);
+
+    fetch("/api/groupadmin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: action, group_id: id, user_id: userId, role_id: roleId })
+    }).then(function (r) {
+        if (r.ok) return;
+        delete pendingAdmin[at];
+        showToast("The vrcd web server refused that", true);
+        restore();
+    }).catch(function () {
+        delete pendingAdmin[at];
+        showToast("Could not reach the vrcd web server", true);
+        restore();
+    });
+}
+
+/* Display name of `userId` from any held admin page, or the ID. */
+function adminName(userId) {
+    var keys = Object.keys(adminPages);
+    for (var i = 0; i < keys.length; i++) {
+        var entries = adminPages[keys[i]].entries || [];
+        for (var j = 0; j < entries.length; j++)
+            if (entries[j].userId === userId && entries[j].displayName)
+                return entries[j].displayName;
+    }
+    return userId;
+}
+
+function reportGroupAdmin(seeding) {
+    var result = state.group_admin;
+    if (!result || result.serial === lastAdminSerial) return;
+    lastAdminSerial = result.serial;
+    if (seeding) return;
+
+    delete pendingAdmin[result.group_id + "|" + result.user_id];
+    armedAction = "";
+    var who = adminName(result.user_id);
+    if (result.success) dropAdminPages(result.group_id);
+    renderDetail();
+
+    if (result.success === false) {
+        showToast("That failed: " + result.error, true);
+        return;
+    }
+    showToast((GROUP_ADMIN_DONE[result.action] || "Done") + " " + who, false);
 }
 
 /* --------------------------------------------------------------- rules */
@@ -5360,6 +5795,11 @@ function renderDetailBody(body) {
         return;
     }
 
+    if (view.sel.kind === "groupadmin") {
+        detailGroupAdmin(body, view.sel.id, view.sel.name);
+        return;
+    }
+
     if (view.sel.kind === "announcement") {
         detailAnnouncement(body, view.sel.id, view.sel.name);
         return;
@@ -5891,6 +6331,7 @@ function applyState(message) {
     reportContentAction(seeding);
     reportModeration(seeding);
     reportGroupAction(seeding);
+    reportGroupAdmin(seeding);
     reportRules(seeding);
     reportStatus(seeding);
     dropReplacedAnnouncements();

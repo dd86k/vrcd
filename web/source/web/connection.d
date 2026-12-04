@@ -79,6 +79,9 @@ private enum long PROTOCOL_ANNOUNCEMENTS = 19;
 /// Protocol version that added `friend_request`.
 private enum long PROTOCOL_FRIEND_REQUESTS = 20;
 
+/// Protocol version that added group admin (`get_group_admin`, `group_admin`).
+private enum long PROTOCOL_GROUP_ADMIN = 22;
+
 /// Byte budget for proxied images. Thumbnails run tens of kilobytes each, so
 /// this holds a few hundred of them; past that the oldest are dropped and
 /// re-fetched if they are looked at again.
@@ -406,6 +409,31 @@ struct GroupActionResult
     long serial;
 }
 
+/// Outcome of a group admin action, for the page's toast.
+struct GroupAdminResult
+{
+    /// False until one has been taken this session.
+    bool attempted;
+    string action;
+    string groupId;
+    string userId;
+    string roleId;
+    /// Group name for the toast, when known.
+    string name;
+    bool success;
+    string error;
+    /// Counts answers, so two identical ones still read as two.
+    long serial;
+}
+
+/// Cache key of one admin list page. Starts with the group ID and a slash.
+private string adminPageKey(string groupId, string list, long offset, string query)
+{
+    import std.conv : to;
+
+    return groupId ~ "/" ~ list ~ "/" ~ offset.to!string ~ "/" ~ query;
+}
+
 /// Promotion rules, as vrcd-server last broadcast them.
 struct PromotionsSnapshot
 {
@@ -439,6 +467,7 @@ class ServerLink
         this.profiles = new ProfileCache();
         this.groupPanes = new ProfileCache();
         this.groupAnnouncements = new ProfileCache();
+        this.groupAdminPages = new ProfileCache();
     }
 
     /// Set the callback fired after any state change worth re-rendering.
@@ -880,6 +909,118 @@ class ServerLink
                 "Not connected to vrcd-server");
         }
         return found;
+    }
+
+    /// Outcome of the most recent group admin action.
+    GroupAdminResult groupAdminResult()
+    {
+        synchronized (stateMutex)
+            return lastGroupAdmin;
+    }
+
+    /// Look one page of a group's admin list up (`members`, `bans`,
+    /// `requests` or `audit`, `query` searching members), asking vrcd-server
+    /// for it when it is not held. Never blocks, on the same terms as `group`.
+    ProfileLookup groupAdmin(string groupId, string list, long offset, string query)
+    {
+        string key = adminPageKey(groupId, list, offset, query);
+        bool startFetch;
+        ProfileLookup found = groupAdminPages.lookup(key, startFetch);
+        if (startFetch == false)
+            return found;
+
+        LinkStatus current = status();
+        string unavailable;
+        if (current.connected == false)
+            unavailable = "Not connected to vrcd-server";
+        else if (current.serverVersion < PROTOCOL_GROUP_ADMIN)
+            unavailable = "This vrcd-server is too old for group admin (needs protocol v22)";
+
+        if (unavailable.length > 0)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            groupAdminPages.forget(key);
+            return ProfileLookup(ProfileState.failed, null, unavailable);
+        }
+
+        logDebugging("Fetching %s of %s at %d", list, groupId, offset);
+        JSONValue message = JSONValue([
+            "type":     JSONValue("get_group_admin"),
+            "group_id": JSONValue(groupId),
+            "list":     JSONValue(list),
+            "offset":   JSONValue(offset),
+        ]);
+        if (query.length > 0)
+            message["query"] = JSONValue(query);
+
+        if (sendMessage(message) == false)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            groupAdminPages.storeFailure(key, "Not connected to vrcd-server");
+            return ProfileLookup(ProfileState.failed, null,
+                "Not connected to vrcd-server");
+        }
+        return found;
+    }
+
+    /// Drop one held admin list page, so the next lookup asks vrcd-server.
+    void forgetGroupAdmin(string groupId, string list, long offset, string query)
+    {
+        groupAdminPages.forget(adminPageKey(groupId, list, offset, query));
+    }
+
+    /// Run a group admin action on member or requester `userId`. Safe to call
+    /// from an HTTP thread.
+    ///
+    /// Params:
+    ///   action = "accept", "reject", "block", "kick", "ban", "unban",
+    ///            "add_role" or "remove_role".
+    ///   groupId = Group it is aimed at.
+    ///   userId = Member, requester or banned user.
+    ///   roleId = Role for the role actions, else empty.
+    void requestGroupAdmin(string action, string groupId, string userId, string roleId)
+    {
+        logInfo("Group admin %s: %s in %s", action, userId, groupId);
+
+        string error;
+        LinkStatus current = status();
+        if (current.connected == false)
+            error = "Not connected to vrcd-server";
+        else if (current.serverVersion < PROTOCOL_GROUP_ADMIN)
+            error = "This vrcd-server is too old for group admin (needs protocol v22)";
+
+        if (error is null)
+        {
+            JSONValue message = JSONValue([
+                "type":     JSONValue("group_admin"),
+                "action":   JSONValue(action),
+                "group_id": JSONValue(groupId),
+                "user_id":  JSONValue(userId),
+            ]);
+            if (roleId.length > 0)
+                message["role_id"] = JSONValue(roleId);
+            if (sendMessage(message))
+                return;
+            error = "Not connected to vrcd-server";
+        }
+
+        GroupAdminResult result;
+        result.attempted = true;
+        result.action = action;
+        result.groupId = groupId;
+        result.userId = userId;
+        result.roleId = roleId;
+        result.error = error;
+        synchronized (stateMutex)
+        {
+            result.serial = lastGroupAdmin.serial + 1;
+            lastGroupAdmin = result;
+        }
+        notifyChange();
+
+        logWarn("Group admin %s for %s dropped: %s", action, groupId, error);
     }
 
     /// Look a group's announcement up, asking vrcd-server for it when it is
@@ -1641,8 +1782,11 @@ private:
     ProfileCache groupPanes;
     /// Fetched group announcements, keyed by group ID.
     ProfileCache groupAnnouncements;
+    /// Fetched admin list pages, keyed by `adminPageKey`.
+    ProfileCache groupAdminPages;
     GroupSnapshot groupList;
     GroupActionResult lastGroupAction;
+    GroupAdminResult lastGroupAdmin;
 
     /// Whether the link cannot serve this section right now, filling in the
     /// reason as it says so. Caller holds the state lock.
@@ -1937,6 +2081,7 @@ private:
             profiles.dropUnresolved();
             groupPanes.dropUnresolved();
             groupAnnouncements.dropUnresolved();
+            groupAdminPages.dropUnresolved();
             notifyChange();
 
             logInfo("Reconnecting in %d second(s)", backoff.total!"seconds");
@@ -2368,6 +2513,14 @@ private:
 
         case "group_action_result":
             applyGroupActionResult(message);
+            break;
+
+        case "group_admin":
+            applyGroupAdminPage(message);
+            break;
+
+        case "group_admin_result":
+            applyGroupAdminResult(message);
             break;
 
         case "badge_image":
@@ -3043,6 +3196,77 @@ private:
             logInfo("Group %s done: %s", result.action, result.groupId);
         else
             logWarn("Group %s for %s failed: %s", result.action, result.groupId,
+                result.error);
+    }
+
+    /// Take in one `group_admin` reply. The JSON kept is `{entries, more}`.
+    void applyGroupAdminPage(ref JSONValue message)
+    {
+        string groupId = jsonString(message, "group_id");
+        if (groupId.length == 0)
+            return;
+        long offset;
+        if (const(JSONValue) *v = "offset" in message)
+            if (v.type == JSONType.integer)
+                offset = v.integer;
+        string key = adminPageKey(groupId, jsonString(message, "list"), offset,
+            jsonString(message, "query"));
+
+        bool success;
+        if (const(JSONValue) *v = "success" in message)
+            success = v.type == JSONType.true_;
+
+        JSONValue *entries = "entries" in message;
+        if (success == false || entries is null || entries.type != JSONType.array)
+        {
+            string error = jsonString(message, "error");
+            groupAdminPages.storeFailure(key, error.length > 0 ? error : "List unavailable");
+            logDebugging("Group list %s failed: %s", key, error);
+            return;
+        }
+
+        bool more;
+        if (const(JSONValue) *v = "more" in message)
+            more = v.type == JSONType.true_;
+        groupAdminPages.store(key, JSONValue([
+            "entries": *entries,
+            "more":    JSONValue(more),
+        ]).toString());
+    }
+
+    /// Fold a `group_admin_result` in. A success drops every held list page
+    /// of the group and its pane, the member count included.
+    void applyGroupAdminResult(ref JSONValue message)
+    {
+        GroupAdminResult result;
+        result.attempted = true;
+        result.action = jsonString(message, "action");
+        result.groupId = jsonString(message, "group_id");
+        result.userId = jsonString(message, "user_id");
+        result.roleId = jsonString(message, "role_id");
+        result.name = jsonString(message, "name");
+        result.error = jsonString(message, "error");
+        if (const(JSONValue) *v = "success" in message)
+            result.success = v.type == JSONType.true_;
+
+        if (result.success && result.groupId.length > 0)
+        {
+            groupAdminPages.forgetPrefix(result.groupId ~ "/");
+            groupPanes.forget(result.groupId);
+        }
+
+        synchronized (stateMutex)
+        {
+            result.serial = lastGroupAdmin.serial + 1;
+            lastGroupAdmin = result;
+        }
+        notifyChange();
+
+        if (result.success)
+            logInfo("Group admin %s done: %s in %s", result.action, result.userId,
+                result.groupId);
+        else
+            logWarn("Group admin %s for %s failed: %s", result.action, result.groupId,
                 result.error);
     }
 

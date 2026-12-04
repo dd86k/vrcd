@@ -31,16 +31,17 @@ import vrcd.notifications : NotificationChange, NotificationInfo, applyNotificat
     parseNotificationsMessage;
 import vrcd.promotions : PromotionRule, WATCH_RULE_COOLDOWN, WATCH_RULE_EVENT, WATCH_RULE_ID, WATCH_RULE_NAME,
     buildRulesJSON, parsePromotionsMessage;
-import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUPS, PROTOCOL_INVENTORY_FILTER,
-    PROTOCOL_MODERATION, PROTOCOL_PROFILE_EDIT, PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS,
-    PROTOCOL_REFRESH, ServerConnection;
+import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS,
+    PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_PROFILE_EDIT, PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS,
+    PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
 import client.content : FILES_PAGE, FilesPage, InventoryPage, parseFilesReply, parseInventoryReply, parsePrintsReply,
     refreshedSection, saveImageAs, uploadProblem;
 import client.directories : userDownloadsDir, vrcdAppDataPath;
 import client.embedded : EmbeddedServer;
 import client.feeddetail : eventContent, eventContentText;
-import client.groups : AnnouncementCache, AnnouncementLookup, GroupCache, GroupEntry, GroupLookup, groupActionLabel,
-    parseGroupAnnouncement, parseGroupEntry, parseGroupProfile;
+import client.groups : AnnouncementCache, AnnouncementLookup, GroupAdminCache, GroupAdminLookup, GroupCache, GroupEntry,
+    GroupLookup, groupActionLabel, groupAdminKey, groupAdminLabel, parseGroupAdminPage, parseGroupAnnouncement,
+    parseGroupEntry, parseGroupProfile;
 import client.logwatcher : LogWatcher;
 import client.notifications : dispatchNotification, sendTestNotification;
 import client.profiles : CacheOf, LookupOf, ProfileCache, ProfileLookup, ProfileState, UserProfile,
@@ -256,6 +257,8 @@ final class Link
     Signal!string groupActing;          /// group ID an action waits on, or empty
     Signal!string groupOutcome;         /// what the last group action came to, or empty
     Signal!uint groupsLanded;           /// bumped as group pages and announcements land, fail, or are dropped
+    Signal!string adminActing;          /// group admin action waiting on VRChat, keyed `group/user`, or empty
+    Signal!string adminOutcome;         /// what the last group admin action came to, or empty
     Signal!(PromotionRule[]) rules;     /// notification rules vrcd-server runs, as it last sent them
     Signal!bool rulesLoaded;            /// the rules landed since the link came up
     Signal!bool rulesSaving;            /// a rule set was sent from here, no answer yet
@@ -310,6 +313,7 @@ final class Link
     private ImageDisk imageDisk;   /// those pictures as sent, kept across restarts
     private GroupCache groupCache; /// group pages fetched with `get_group`
     private AnnouncementCache postCache; /// announcements fetched with `get_group_announcement`
+    private GroupAdminCache adminCache; /// admin list pages fetched with `get_group_admin`
     private long fakeSequence;   /// counter behind each fake's ID
     private string rulesRequestId; /// ID the last rule save went out with
     private uint rulesSaveCount;   /// counter behind each save's ID
@@ -377,6 +381,8 @@ final class Link
         groupActing = signal("");
         groupOutcome = signal("");
         groupsLanded = signal(0u);
+        adminActing = signal("");
+        adminOutcome = signal("");
         rules = signal(cast(PromotionRule[]) null);
         rulesLoaded = signal(false);
         rulesSaving = signal(false);
@@ -515,6 +521,9 @@ final class Link
             groupOutcome.set("");
             groupCache = GroupCache.init;
             postCache = AnnouncementCache.init;
+            adminCache = GroupAdminCache.init;
+            adminActing.set("");
+            adminOutcome.set("");
             groupsLanded.set(groupsLanded.peek + 1);
             profileCache = ProfileCache.init;
             rules.set(null);
@@ -1050,6 +1059,41 @@ final class Link
         batch(() {
             groupActing.set(groupId);
             groupOutcome.set("");
+        });
+        return true;
+    }
+
+    /// Page of admin list `list` of group `groupId` from `offset`, `query` searching members, asked for like
+    /// `lookupGroup`.
+    GroupAdminLookup lookupGroupAdmin(string groupId, string list, long offset, string query)
+    {
+        return fetchInto(adminCache, groupAdminKey(groupId, list, offset, query), PROTOCOL_GROUP_ADMIN,
+            (string key) { conn.requestGroupAdmin(groupId, list, offset, query); }, "group admin");
+    }
+
+    /// Forgets every held admin page, so the next lookups ask again.
+    void refreshGroupAdmin()
+    {
+        adminCache = GroupAdminCache.init;
+        groupsLanded.set(groupsLanded.peek + 1);
+    }
+
+    /// True if a group admin action can be sent now. Follows the link.
+    bool canAdminGroup()
+    {
+        return connected.get && protocol.get >= PROTOCOL_GROUP_ADMIN && adminActing.get.length == 0;
+    }
+
+    /// Sends admin action `action` on `userId` in group `groupId`, `roleId` for the role actions, one at a
+    /// time. True if it went out.
+    bool groupAdmin(string groupId, string action, string userId, string roleId = null)
+    {
+        if (conn is null || untracked(() => canAdminGroup()) == false)
+            return false;
+        conn.sendGroupAdmin(groupId, action, userId, roleId);
+        batch(() {
+            adminActing.set(groupId ~ "/" ~ userId);
+            adminOutcome.set("");
         });
         return true;
     }
@@ -1831,8 +1875,10 @@ final class Link
         rulesSaving.set(false);
         profileSaving.set(false);
         groupActing.set("");
+        adminActing.set("");
         groupCache.dropUnresolved();
         postCache.dropUnresolved();
+        adminCache.dropUnresolved();
         groupsLanded.set(groupsLanded.peek + 1);
         if (invitePending)
         {
@@ -2108,6 +2154,62 @@ final class Link
             {
                 string why = "Group " ~ action ~ " failed: " ~ (err.length > 0 ? err : "refused");
                 groupOutcome.set(why);
+                addRow(0, "error", name, why, nowTime(), EventSource.system);
+            }
+            break;
+
+        case "group_admin":
+            string groupId, list, query, err;
+            long offset;
+            if (const(JSONValue)* v = "group_id" in msg)
+                groupId = v.str;
+            if (groupId.length == 0)
+                break;
+            if (const(JSONValue)* v = "list" in msg)
+                list = v.str;
+            if (const(JSONValue)* v = "query" in msg)
+                query = v.str;
+            if (const(JSONValue)* v = "offset" in msg)
+                if (v.type == JSONType.integer)
+                    offset = v.integer;
+            if (const(JSONValue)* v = "error" in msg)
+                err = v.str;
+            string key = groupAdminKey(groupId, list, offset, query);
+            const(JSONValue)* ok = "success" in msg;
+            if (ok && ok.type == JSONType.true_)
+                adminCache.store(key, parseGroupAdminPage(msg));
+            else
+                adminCache.storeFailure(key, err.length > 0 ? err : "List unavailable");
+            groupsLanded.set(groupsLanded.peek + 1);
+            break;
+
+        case "group_admin_result":
+            string action, groupId, name, err;
+            if (const(JSONValue)* v = "action" in msg)
+                action = v.str;
+            if (const(JSONValue)* v = "group_id" in msg)
+                groupId = v.str;
+            if (const(JSONValue)* v = "name" in msg)
+                name = v.str;
+            if (const(JSONValue)* v = "error" in msg)
+                err = v.str;
+            if (name.length == 0)
+                name = groupId;
+            const(JSONValue)* ok = "success" in msg;
+            adminActing.set("");
+            if (ok && ok.type == JSONType.true_)
+            {
+                // Every held page may show who just moved.
+                adminCache = GroupAdminCache.init;
+                groupsLanded.set(groupsLanded.peek + 1);
+                string done = groupAdminLabel(action);
+                adminOutcome.set(done);
+                addRow(0, "system", name, done, nowTime(), EventSource.system);
+            }
+            else
+            {
+                string why = "Group " ~ action ~ " failed: " ~ (err.length > 0 ? err : "refused");
+                adminOutcome.set(why);
                 addRow(0, "error", name, why, nowTime(), EventSource.system);
             }
             break;

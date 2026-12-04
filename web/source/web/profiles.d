@@ -153,6 +153,25 @@ class ProfileCache
         }
     }
 
+    /// Forget every entry whose key starts with `prefix`.
+    void forgetPrefix(string prefix)
+    {
+        import std.algorithm.searching : startsWith;
+
+        synchronized (mutex)
+        {
+            string[] kept;
+            foreach (string key; order)
+            {
+                if (key.startsWith(prefix))
+                    entries.remove(key);
+                else
+                    kept ~= key;
+            }
+            order = kept;
+        }
+    }
+
     /// Forget everything that is not an answer. Called when the link drops.
     ///
     /// Fetched profiles stay: they are worth reading while disconnected, the

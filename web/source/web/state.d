@@ -230,6 +230,21 @@ string buildStateJSON(ServerLink link)
         ]);
     }
 
+    GroupAdminResult groupAdmin = link.groupAdminResult();
+    if (groupAdmin.attempted)
+    {
+        root["group_admin"] = JSONValue([
+            "action":   JSONValue(groupAdmin.action),
+            "group_id": JSONValue(groupAdmin.groupId),
+            "user_id":  JSONValue(groupAdmin.userId),
+            "role_id":  JSONValue(groupAdmin.roleId),
+            "name":     JSONValue(groupAdmin.name),
+            "success":  JSONValue(groupAdmin.success),
+            "error":    JSONValue(groupAdmin.error),
+            "serial":   JSONValue(groupAdmin.serial),
+        ]);
+    }
+
     // The catalogue rides along so the page labels events from the same table
     // the feed uses. Absent when vrcd-server cannot hold rules.
     if (link.canPromote())

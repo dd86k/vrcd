@@ -66,6 +66,7 @@ Protocol versions:
 - `19` = group announcements (`get_group_announcement`)
 - `20` = friend requests (`friend_request`, `friend_request_result`)
 - `21` = a `boop` takes `inventory_item_id`
+- `22` = group admin (`get_group_admin`, `group_admin`), `group` carries `roles` and `myMember.permissions`
 
 **Failure:**
 ```json
@@ -256,6 +257,30 @@ Member-side group action. Replies with `group_action_result` and, on success, br
 | `type`     | string | `"group_action"` |
 | `group_id` | string | Group ID (`grp_...`) |
 | `action`   | string | `represent`, `unrepresent` (`PUT groups/{id}/representation`), `subscribe`, `unsubscribe`, `visibility` (`PUT groups/{id}/members/{selfId}`), `join` (`POST groups/{id}/join`), `cancel_request` (`DELETE groups/{id}/requests`), `leave` (`POST groups/{id}/leave`) |
+
+### `get_group_admin`
+
+Request one page of a group admin list. Server replies with `group_admin`. Never cached: an admin opens it to see it move. VRChat refuses a list the user's roles do not cover, and that refusal comes back as the `error`. Requires `server_version >= 22`.
+
+| Field      | Type   | Description |
+|------------|--------|-------------|
+| `type`     | string | `"get_group_admin"` |
+| `group_id` | string | Group ID (`grp_...`) |
+| `list`     | string | `requests` (`GET groups/{id}/requests`), `members` (`GET groups/{id}/members`, or `members/search` with a `query`), `bans` (`GET groups/{id}/bans`), `audit` (`GET groups/{id}/auditLogs`) |
+| `offset`   | int    | First entry, pages are 50 long |
+| `query`    | string | Optional, `members` only: display name search, 3 characters or more |
+
+### `group_admin`
+
+Admin action on a member or join request. Replies with `group_admin_result`. Requires `server_version >= 22`.
+
+| Field      | Type   | Description |
+|------------|--------|-------------|
+| `type`     | string | `"group_admin"` |
+| `group_id` | string | Group ID (`grp_...`) |
+| `user_id`  | string | Member, requester or banned user |
+| `action`   | string | `accept`, `reject`, `block` (`PUT groups/{id}/requests/{userId}`, `block` rejects and blocks), `kick` (`DELETE groups/{id}/members/{userId}`), `ban` (`POST groups/{id}/bans`), `unban` (`DELETE groups/{id}/bans/{userId}`), `add_role`, `remove_role` (`PUT`/`DELETE groups/{id}/members/{userId}/roles/{roleId}`) |
+| `role_id`  | string | Role actions only (`grol_...`) |
 | `value`    | string | For `visibility`: `visible`, `friends` or `hidden` |
 
 ### `get_notifications`
@@ -833,7 +858,7 @@ Reply to `get_group`.
 | `type`     | string | `"group"` |
 | `group_id` | string | Echoed group ID |
 | `success`  | bool   | Whether the fetch succeeded |
-| `group`    | object | `{id, name, shortCode, discriminator, description, rules, links, languages, iconFileId, iconVersion, bannerFileId, bannerVersion, memberCount, onlineMemberCount, privacy, joinState, isVerified, ownerId, createdAt, membershipStatus}`, plus `myMember: {isRepresenting, isSubscribedToAnnouncements, visibility, joinedAt, membershipStatus, roles}` when the user has a membership. `roles` are names. |
+| `group`    | object | `{id, name, shortCode, discriminator, description, rules, links, languages, iconFileId, iconVersion, bannerFileId, bannerVersion, memberCount, onlineMemberCount, privacy, joinState, isVerified, ownerId, createdAt, membershipStatus}`, plus `myMember: {isRepresenting, isSubscribedToAnnouncements, visibility, joinedAt, membershipStatus, roles, permissions}` and `roles: [{id, name, isManagementRole}]` (every role of the group, in VRChat's order) when the user has a membership. `myMember.roles` are names, `permissions` are VRChat's (`*` for all), both v22. |
 | `error`    | string | Present only on failure |
 
 ### `group_announcement`
@@ -862,6 +887,31 @@ Reply to `group_action`, sent only to the requester.
 | `value`             | string | Echoed visibility, when sent |
 | `membership_status` | string | For `join`: `member`, or `requested` for groups that ask first |
 | `error`             | string | Present only on failure |
+
+### `group_admin`
+
+Reply to `get_group_admin`.
+
+| Field      | Type   | Description |
+|------------|--------|-------------|
+| `type`     | string | `"group_admin"` |
+| `group_id`, `list`, `offset`, `query` | | Echoed |
+| `success`  | bool   | Whether the fetch succeeded |
+| `entries`  | array  | `requests`, `members`, `bans`: `{userId, displayName, imageFileId, imageVersion, roleIds, membershipStatus, joinedAt, bannedAt, createdAt, managerNotes}`, `roleIds` holding management roles too. `audit`: `{id, createdAt, eventType, actorId, actorDisplayName, targetId, description}` |
+| `more`     | bool   | A next page exists |
+| `error`    | string | Present only on failure |
+
+### `group_admin_result`
+
+Reply to `group_admin`, sent only to the requester.
+
+| Field      | Type   | Description |
+|------------|--------|-------------|
+| `type`     | string | `"group_admin_result"` |
+| `success`  | bool   | Whether the VRChat call succeeded |
+| `action`, `group_id`, `user_id`, `role_id` | string | Echoed, `role_id` only when sent |
+| `name`     | string | Group name, best known |
+| `error`    | string | Present only on failure |
 
 ### `moderate_result`
 

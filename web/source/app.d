@@ -450,6 +450,56 @@ int main(string[] args)
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
             return REQUEST_OK;
         })
+        .post(`/api/groupadmin`, (ref HTTPRequest req)
+        {
+            if (authorized(req, true) == false)
+                return REQUEST_OK;
+
+            GroupAdminRequest admin;
+            if (groupAdminAction(req.payload, admin) == false)
+            {
+                req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group admin action"}`);
+                return REQUEST_OK;
+            }
+
+            // Fire and forget, on the same terms as /api/group.
+            link.requestGroupAdmin(admin.action, admin.groupId, admin.userId, admin.roleId);
+            req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
+            return REQUEST_OK;
+        })
+        .post(`/api/groupadmin/page`, (ref HTTPRequest req)
+        {
+            if (authorized(req, true) == false)
+                return REQUEST_OK;
+
+            // A POST only because the router takes no query string.
+            GroupAdminRequest page;
+            if (groupAdminPage(req.payload, page) == false)
+            {
+                req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group admin page"}`);
+                return REQUEST_OK;
+            }
+
+            if (page.fresh)
+                link.forgetGroupAdmin(page.groupId, page.list, page.offset, page.query);
+            // Same terms as /api/group: 202 while it comes down the link.
+            ProfileLookup found = link.groupAdmin(page.groupId, page.list, page.offset, page.query);
+            final switch (found.state) with (ProfileState)
+            {
+            case ready:
+                req.addHeader("Cache-Control", "no-store");
+                req.replyJSON(HTTPStatus.ok, found.json);
+                break;
+            case pending:
+                req.replyJSON(202, `{"pending":true}`);
+                break;
+            case failed:
+                req.replyJSON(502,
+                    JSONValue([ "error": JSONValue(found.error) ]).toString());
+                break;
+            }
+            return REQUEST_OK;
+        })
         .post(`/api/promotions`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
@@ -1301,6 +1351,104 @@ private bool groupAction(ubyte[] payload, out string action, out string groupId,
     }
 
     return isGroupId(groupId);
+}
+
+/// A /api/groupadmin request or page, by whichever fields it uses.
+private struct GroupAdminRequest
+{
+    string action;  /// accept, reject, block, kick, ban, unban, add_role or remove_role
+    string groupId; /// grp_...
+    string userId;  /// member, requester or banned user
+    string roleId;  /// grol_..., role actions only
+    string list;    /// members, bans, requests or audit
+    long offset;    /// first entry of the page
+    string query;   /// member search, 3 characters or more
+    bool fresh;     /// drop the held page and ask again
+}
+
+/// Fields of a JSON object request body, or JSONValue.init when it is not one.
+private JSONValue requestObject(ubyte[] payload)
+{
+    if (payload.length == 0)
+        return JSONValue.init;
+    try
+    {
+        JSONValue body_ = parseJSON(cast(const(char)[])payload);
+        if (body_.type == JSONType.object)
+            return body_;
+    }
+    catch (JSONException ex)
+        logWarn("Malformed group admin request: %s", ex.msg);
+    return JSONValue.init;
+}
+
+/// Pull an admin action out of a /api/groupadmin body into `into`. False when
+/// the action is unknown or an ID is malformed.
+private bool groupAdminAction(ubyte[] payload, out GroupAdminRequest into)
+{
+    import std.ascii : isAlphaNum;
+
+    JSONValue body_ = requestObject(payload);
+    if (body_.type != JSONType.object)
+        return false;
+    into.action = jsonText(body_, "action");
+    into.groupId = jsonText(body_, "group_id");
+    into.userId = jsonText(body_, "user_id");
+    into.roleId = jsonText(body_, "role_id");
+
+    switch (into.action)
+    {
+    case "accept", "reject", "block", "kick", "ban", "unban":
+        into.roleId = null;
+        break;
+    case "add_role", "remove_role":
+        if (into.roleId.length < 6 || into.roleId.length > 64 || into.roleId[0 .. 5] != "grol_")
+            return false;
+        foreach (char c; into.roleId)
+            if (isAlphaNum(c) == false && c != '-' && c != '_')
+                return false;
+        break;
+    default:
+        return false;
+    }
+    return isGroupId(into.groupId) && isUserId(into.userId);
+}
+
+/// Pull a page request out of a /api/groupadmin/page body into `into`. False
+/// when the list is unknown, the group ID malformed or the offset out of range.
+private bool groupAdminPage(ubyte[] payload, out GroupAdminRequest into)
+{
+    JSONValue body_ = requestObject(payload);
+    if (body_.type != JSONType.object)
+        return false;
+    into.groupId = jsonText(body_, "group_id");
+    into.list = jsonText(body_, "list");
+    into.query = jsonText(body_, "query");
+    if (const(JSONValue) *v = "fresh" in body_)
+        into.fresh = v.type == JSONType.true_;
+    if (const(JSONValue) *v = "offset" in body_)
+        if (v.type == JSONType.integer)
+            into.offset = v.integer;
+
+    switch (into.list)
+    {
+    case "members", "bans", "requests", "audit":
+        break;
+    default:
+        return false;
+    }
+    if (into.offset < 0 || into.offset > 100_000 || into.query.length > 64)
+        return false;
+    return isGroupId(into.groupId);
+}
+
+/// String field of a JSON object, or null.
+private string jsonText(ref JSONValue obj, string key)
+{
+    if (const(JSONValue) *v = key in obj)
+        if (v.type == JSONType.string)
+            return v.str;
+    return null;
 }
 
 /// Whether this looks like a VRChat group ID. vrcd-server builds a path out of it.
