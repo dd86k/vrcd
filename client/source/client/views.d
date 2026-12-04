@@ -55,8 +55,8 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
     PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
-import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUPS,
-    PROTOCOL_MODERATION, PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
+import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
+    PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
 import client.directories : steamScreenshotDir, vrcdAppDataPath, vrcdConfigPath, vrchatLogDir, vrchatPicturesDir;
 import client.feeddetail : eventContent, eventFields, eventUserId, eventWorldId, userPage, worldPage;
 import client.groups : AnnouncementLookup, GroupAnnouncement, GroupEntry, GroupLookup, GroupProfile, groupCode;
@@ -1817,31 +1817,104 @@ private string actionPng(ActionIcon icon)
 private void delegate(NotificationInfo) boopPicker(Link link, Tree tree)
 {
     Signal!NotificationInfo target = signal(NotificationInfo.init);
-    Signal!string chosen = signal("");
-    Node[] names;
-    foreach (size_t i; 0 .. BOOP_EMOJI.length + 1)
-        names ~= emojiItem(chosen, i == 0 ? "Plain boop" : BOOP_EMOJI[i - 1], i == 0 ? "" : BOOP_EMOJI_IDS[i - 1]);
+    Signal!BoopPick chosen = signal(BoopPick.init);
+    // NOTE: Plain boop kept out of the loop. Choosing between `BoopPick.init` and `BoopPick(...)` with `?:` there
+    // crashes DMD 2.110 in codegen.
+    Node[] names = [emojiItem(chosen, "Plain boop", BoopPick.init)];
+    foreach (size_t i, string name; BOOP_EMOJI)
+        names ~= emojiItem(chosen, name, BoopPick(BOOP_EMOJI_IDS[i]));
+    Node pictures = column(gap: 10)();
+    effect(() {
+        Shelf sh = link.shelves[InvSection.emoji].get;
+        // A fake is answered by the link, whatever the server speaks.
+        bool items = link.protocol.get >= PROTOCOL_BOOP_ITEMS || isDebugNotification(target.get.id);
+        untracked(() { pictures.setChildren(boopPictures(link, chosen, sh, items)); });
+    });
     Dialog d = dialog("Boop back", buttons: ["CANCEL", "BOOP"], primary: 1, width: 760, onClose: (int b) {
+        BoopPick p = chosen.peek;
         if (b == 1)
-            link.boopBack(target.peek, chosen.peek);
+            link.boopBack(target.peek, p.emojiId, p.emojiVersion, p.itemId);
     })(column(gap: 10)(
         label(() => "Pick what " ~ (target.get.senderName.length > 0 ? target.get.senderName : "they") ~ " gets.",
             "muted"),
-        sized(h: 400)(scroll()(grid(minCell: 160, gap: 4)(names))),
+        sized(h: 400)(scroll()(column(gap: 10)(
+            pictures,
+            label("BUILT-IN", "heading"),
+            grid(minCell: 160, gap: 4)(names),
+        ))),
     ));
     return (NotificationInfo n) {
         batch(() {
             target.set(n);
-            chosen.set("");
+            chosen.set(BoopPick.init);
         });
+        link.listShelf(InvSection.emoji);
         d.open(tree);
     };
 }
 
-/// Picker entry `name`, choosing emoji `id` into `chosen`.
-private Node emojiItem(Signal!string chosen, string name, string id)
+/// What a boop is sent with. All empty is a plain boop.
+private struct BoopPick
 {
-    return listItem(onClick: () { chosen.set(id); }, selected: () => chosen.get == id)(label(name));
+    string emojiId;    /// built-in `default_<name>` or uploaded `file_...`
+    long emojiVersion; /// version of an uploaded emoji
+    string itemId;     /// exclusive emoji, `inv_...`
+}
+
+/// Picker groups for the emoji you uploaded and, with `items`, the exclusive ones in shelf `sh`, choosing into
+/// `chosen`. Empty when there are neither.
+private Node[] boopPictures(Link link, Signal!BoopPick chosen, Shelf sh, bool items)
+{
+    Node[] groups;
+    void group(string title, Node body)
+    {
+        groups ~= label(title, "heading");
+        groups ~= body;
+    }
+    Node[] mine;
+    foreach (ref ContentFile f; sh.files)
+        if (f.fileVersion > 0)
+            mine ~= emojiPicture(link, chosen, BoopPick(f.fileId, f.fileVersion), f.name, f.fileId, f.fileVersion);
+    if (mine.length > 0)
+        group("YOUR EMOJI", grid(minCell: 120, gap: 4)(mine));
+    else if (sh.error.length > 0)
+        group("YOUR EMOJI", label(sh.error, "muted", wrap: true));
+    else if (sh.loading)
+        group("YOUR EMOJI", label("Loading", "muted"));
+    if (items == false)
+        return groups;
+    Node[] given;
+    foreach (ref InventoryEntry it; sh.exclusive)
+        given ~= emojiPicture(link, chosen, BoopPick(null, 0, it.id), it.name, it.imageFileId, it.imageVersion);
+    if (given.length > 0)
+        group("EXCLUSIVE", grid(minCell: 120, gap: 4)(given));
+    else if (sh.exclusiveError.length > 0)
+        group("EXCLUSIVE", label(sh.exclusiveError, "muted", wrap: true));
+    return groups;
+}
+
+/// Picker entry `name`, choosing `pick` into `chosen`.
+private Node emojiItem(Signal!BoopPick chosen, string name, BoopPick pick)
+{
+    return listItem(onClick: () { chosen.set(pick); }, selected: () => chosen.get == pick)(label(name));
+}
+
+/// Picker entry showing picture `fileId` at `fileVersion` over `name`, choosing `pick` into `chosen`.
+private Node emojiPicture(Link link, Signal!BoopPick chosen, BoopPick pick, string name, string fileId,
+    long fileVersion)
+{
+    Image pic()
+    {
+        return link.face(fileId, fileVersion, THUMB_SIZE, 0);
+    }
+    return listItem(onClick: () { chosen.set(pick); }, selected: () => chosen.get == pick, variant: "thumb")(
+        column(gap: 4)(
+            sized(h: 96)(stack(x: CrossAlign.stretch, y: CrossAlign.stretch)(
+                panel("thumb")(new Fixed(Size.init)),
+                imageView(&pic, Fit.contain),
+            )),
+            label(shortCaption(name.length > 0 ? name : "Untitled", 14), "caption", align_: TextAlign.center),
+        ));
 }
 
 // Stuff

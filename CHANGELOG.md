@@ -35,16 +35,24 @@ screen when necessary.
 - `--page` can open an announcement, and `--script` plays input before
   `--screenshot`.
 - Removes `--cli` and `--version`, which did nothing.
+- BOOP BACK offers your uploaded emoji again, and exclusive ones.
 
 ### Server
 
 - Answering a notification before the server has signed in to VRChat reports
   the failure instead of leaving the notification waiting.
 - Mock scenarios can ask for a sign-in (`signIn`).
+- Boops can be sent with an exclusive emoji.
 
 ### Web
 
 - Friends and Friends+ instances are no longer labelled the wrong way round.
+- BOOP BACK offers exclusive emoji.
+
+### API
+
+- Protocol version 21: `notification_action` takes `inventory_item_id` on a
+  `boop`.
 
 ### Packaging
 

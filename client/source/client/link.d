@@ -862,12 +862,15 @@ final class Link
         publishInbox();
     }
 
-    /// Boops the sender of boop `info` back with emoji `emojiId`, empty for a plain boop.
-    void boopBack(NotificationInfo info, string emojiId)
+    /// Boops the sender of boop `info` back with emoji `emojiId` at `emojiVersion`, or with inventory emoji
+    /// `itemId`. Neither is a plain boop.
+    void boopBack(NotificationInfo info, string emojiId, long emojiVersion = 0, string itemId = null)
     {
         NotificationAction act = NotificationAction(info.id, "boop", info.apiVersion);
         act.userId = info.senderUserId;
         act.emojiId = emojiId;
+        act.emojiVersion = emojiVersion;
+        act.itemId = itemId;
         send(act, info.id, false);
     }
 

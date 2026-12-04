@@ -131,6 +131,7 @@ struct NotificationAction
     string userId;         // Who to boop back ("boop" only)
     string emojiId;        // default_<name> or file_..., empty for a plain boop
     long emojiVersion;
+    string itemId;         // inv_..., an inventory emoji sent in place of emojiId
 }
 
 /// A file entry from the VRChat files API (gallery, icon, sticker, emoji).

@@ -311,7 +311,7 @@ int main(string[] args)
             // broadcast, which also drops the row.
             link.requestNotificationAction(notify.id, notify.action,
                 notify.apiVersion, notify.responseType, notify.responseData,
-                notify.userId, notify.emojiId, notify.emojiVersion);
+                notify.userId, notify.emojiId, notify.emojiVersion, notify.itemId);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
             return REQUEST_OK;
         })
@@ -806,6 +806,7 @@ private struct NotifyRequest
     string userId;       /// Who to boop back ("boop" only).
     string emojiId;      /// What to boop with; empty is a plain boop.
     long emojiVersion;
+    string itemId;       /// Inventory emoji to boop with, over `emojiId`.
 }
 
 /// Pull a notification answer out of a /api/notification request body.
@@ -852,6 +853,9 @@ private bool notificationAction(ubyte[] payload, out NotifyRequest notify)
     if (const(JSONValue) *v = "emoji_version" in body_)
         if (v.type == JSONType.integer)
             notify.emojiVersion = v.integer;
+    if (const(JSONValue) *v = "inventory_item_id" in body_)
+        if (v.type == JSONType.string)
+            notify.itemId = v.str;
 
     if (notify.id.length == 0)
         return false;

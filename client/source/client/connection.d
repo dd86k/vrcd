@@ -71,6 +71,10 @@ enum long PROTOCOL_ANNOUNCEMENTS = 19;
 /// Minimum server protocol version for `friend_request`.
 enum long PROTOCOL_FRIEND_REQUESTS = 20;
 
+/// Minimum server protocol version for booping with an inventory emoji
+/// (`notification_action` with `inventory_item_id`).
+enum long PROTOCOL_BOOP_ITEMS = 21;
+
 /// How many events to ask a catch-up for.
 ///
 /// The feed keeps `FEED_CAPACITY` entries and back-fills the rest a page at a
@@ -480,6 +484,7 @@ class ServerConnection
             "user_id": JSONValue(act.userId),
             "emoji_id": JSONValue(act.emojiId),
             "emoji_version": JSONValue(act.emojiVersion),
+            "inventory_item_id": JSONValue(act.itemId),
         ]));
     }
 

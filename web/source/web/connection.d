@@ -1471,9 +1471,11 @@ class ServerLink
     ///   userId = Who to boop back ("boop" only).
     ///   emojiId = What to boop with, `default_<name>` or a file ID.
     ///   emojiVersion = The file's version, for a file emoji.
+    ///   itemId = Inventory emoji to boop with (`inv_...`), sent in place of `emojiId`.
     void requestNotificationAction(string notificationId, string action,
         int apiVersion = 1, string responseType = null, string responseData = null,
-        string userId = null, string emojiId = null, long emojiVersion = 0)
+        string userId = null, string emojiId = null, long emojiVersion = 0,
+        string itemId = null)
     {
         // A fake notification has nowhere to go: VRChat has never heard of it,
         // and sending it down the link would only come back a 404. Answering
@@ -1500,6 +1502,7 @@ class ServerLink
             "user_id":         JSONValue(userId),
             "emoji_id":        JSONValue(emojiId),
             "emoji_version":   JSONValue(emojiVersion),
+            "inventory_item_id": JSONValue(itemId),
         ])))
             return;
 

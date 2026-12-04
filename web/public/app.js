@@ -5565,9 +5565,9 @@ function isBoopResponse(response) {
 }
 
 /* The picker, open over the inbox. `choice` is what BOOP will send: null for a
-   plain boop, else { id, version, label }. A press only selects, as on the
-   status picker -- a mis-tap in a grid of sixty-odd words would otherwise
-   reach somebody. */
+   plain boop, else { id, version, label }, and `item` when the ID is an
+   inventory one. A press only selects, as on the status picker -- a mis-tap
+   in a grid of sixty-odd words would otherwise reach somebody. */
 var boop = null;
 
 function openBoop(entry, who) {
@@ -5625,6 +5625,26 @@ function buildBoop() {
         }
     }
 
+    // VRChat takes these by inventory ID, which vrcd-server learned at 21.
+    var given = held.exclusive || [];
+    var gifted = boop.entry.debug === true || state.server_version >= 21;
+    if (gifted && given.length) {
+        card.appendChild(el("label", null, "Exclusive"));
+        var gifts = el("div", "boop-grid");
+        given.forEach(function (item) {
+            var cell = el("button", "boop-pic");
+            cell.title = item.name || item.id;
+            cell.setAttribute("aria-label", cell.title);
+            cell.appendChild(thumb(item, EXCLUSIVE.id, 128, false));
+            gifts.appendChild(pick({ id: item.id, version: 0, item: true,
+                label: cell.title }, cell));
+        });
+        card.appendChild(gifts);
+    } else if (gifted && held.exclusive_error) {
+        card.appendChild(el("label", null, "Exclusive"));
+        card.appendChild(el("div", "why", held.exclusive_error));
+    }
+
     card.appendChild(el("label", null, "Built-in"));
     var words = el("div", "boop-words");
     words.appendChild(pick(null, el("button", "chip", "Plain boop")));
@@ -5643,8 +5663,9 @@ function buildBoop() {
         closeBoop();
         notifyAct(entry, "boop", null, null, {
             user_id: entry.sender_user_id,
-            emoji_id: choice ? choice.id : "",
-            emoji_version: choice ? choice.version : 0
+            emoji_id: choice && choice.item !== true ? choice.id : "",
+            emoji_version: choice ? choice.version : 0,
+            inventory_item_id: choice && choice.item ? choice.id : ""
         });
         renderList();
     };

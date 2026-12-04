@@ -65,6 +65,7 @@ Protocol versions:
 - `18` = groups (`get_groups`, `get_group`, `group_action`, `groups`)
 - `19` = group announcements (`get_group_announcement`)
 - `20` = friend requests (`friend_request`, `friend_request_result`)
+- `21` = a `boop` takes `inventory_item_id`
 
 **Failure:**
 ```json
@@ -301,6 +302,7 @@ A `boop` answers a boop with one of your own rather than posting the notificatio
 | `user_id`         | string | On `boop`: who to boop, the notification's `sender_user_id`         |
 | `emoji_id`        | string | On `boop`: `default_<name>` for a built-in emoji, or a `file_...` ID. Absent is a plain boop |
 | `emoji_version`   | int    | On `boop`: the file's version, for a `file_...` emoji              |
+| `inventory_item_id` | string | On `boop`: an exclusive emoji (`inv_...`), sent to VRChat as `inventoryItemId` in place of `emoji_id`. Requires `server_version >= 21` |
 
 ### `get_promotions`
 

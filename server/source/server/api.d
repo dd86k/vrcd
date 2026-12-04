@@ -59,8 +59,10 @@ import vrcd.vrcx;
 /// 16 = `set_promotions` takes a `request_id`, echoed to the sender only,
 /// 17 = `status-change` synthetic, promotion rules take `statuses`,
 /// 18 = groups (`get_groups`, `get_group`, `group_action`, `groups`),
-/// 19 = group announcements (`get_group_announcement`).
-private enum int PROTOCOL_VERSION = 20;
+/// 19 = group announcements (`get_group_announcement`),
+/// 20 = friend requests (`friend_request`),
+/// 21 = a boop takes `inventory_item_id`.
+private enum int PROTOCOL_VERSION = 21;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -2523,7 +2525,7 @@ private class ClientHandler
         // A boop is answered with a boop of our own, sent to the person rather
         // than posted back to the notification: VRCX does the same, and what
         // VRChat makes of a `boop` response type is documented nowhere.
-        string userId, emojiId;
+        string userId, emojiId, itemId;
         long emojiVersion;
         if (const(JSONValue)* v = "user_id" in msg)
             if (v.type == JSONType.string)
@@ -2534,6 +2536,9 @@ private class ClientHandler
         if (const(JSONValue)* v = "emoji_version" in msg)
             if (v.type == JSONType.integer)
                 emojiVersion = v.integer;
+        if (const(JSONValue)* v = "inventory_item_id" in msg)
+            if (v.type == JSONType.string)
+                itemId = v.str;
 
         if (notifId.length == 0 || action.length == 0)
         {
@@ -2662,11 +2667,17 @@ private class ClientHandler
                     if (action == "boop")
                     {
                         // No emoji at all is a plain boop, which VRChat takes.
+                        // An inventory emoji goes alone: VRChat takes either
+                        // it or an emoji ID, not both.
                         payload = JSONValue.emptyObject;
-                        if (emojiId.length)
+                        if (itemId.length)
+                            payload["inventoryItemId"] = JSONValue(itemId);
+                        else if (emojiId.length)
+                        {
                             payload["emojiId"] = JSONValue(emojiId);
-                        if (emojiVersion > 0)
-                            payload["emojiVersion"] = JSONValue(emojiVersion);
+                            if (emojiVersion > 0)
+                                payload["emojiVersion"] = JSONValue(emojiVersion);
+                        }
                     }
                     else
                         payload = JSONValue([
