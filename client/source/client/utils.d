@@ -117,7 +117,7 @@ version (Windows)
     /// named pipe, from a worker thread.
     IPCJoinStart startVRChatIPCJoin(string location)
     {
-        import core.thread : Thread;
+        import core.thread.osthread : Thread;
 
         if (ipcJob)
             return IPCJoinStart.busy;
