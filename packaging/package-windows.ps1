@@ -13,10 +13,10 @@
     The client zip carries the server too, since "Use local server" looks for
     vrcd_server.exe beside the client. The server zip is for headless hosts.
 
-    Both are built under the default configuration, which loads SDL3 and
-    libcurl at run time rather than linking them. sqlite3 is linked into the
-    server, and FreeType and HarfBuzz into the client, so only their licences
-    travel.
+    Both are built under the default configuration. The client links SDL3.dll
+    and the server loads libcurl at run time, so both DLLs ship. sqlite3 is
+    linked into the server, and FreeType and HarfBuzz into the client, so only
+    their licences travel.
 
     Run packaging\fetch-deps-windows.ps1 first.
 
