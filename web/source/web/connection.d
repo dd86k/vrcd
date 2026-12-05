@@ -82,6 +82,9 @@ private enum long PROTOCOL_FRIEND_REQUESTS = 20;
 /// Protocol version that added group admin (`get_group_admin`, `group_admin`).
 private enum long PROTOCOL_GROUP_ADMIN = 22;
 
+/// Protocol version whose `world` replies carry the world details.
+private enum long PROTOCOL_WORLDS = 23;
+
 /// Byte budget for proxied images. Thumbnails run tens of kilobytes each, so
 /// this holds a few hundred of them; past that the oldest are dropped and
 /// re-fetched if they are looked at again.
@@ -468,6 +471,7 @@ class ServerLink
         this.groupPanes = new ProfileCache();
         this.groupAnnouncements = new ProfileCache();
         this.groupAdminPages = new ProfileCache();
+        this.worldPanes = new ProfileCache();
     }
 
     /// Set the callback fired after any state change worth re-rendering.
@@ -905,6 +909,46 @@ class ServerLink
             if (found.state == ProfileState.ready)
                 return found;
             groupPanes.storeFailure(groupId, "Not connected to vrcd-server");
+            return ProfileLookup(ProfileState.failed, null,
+                "Not connected to vrcd-server");
+        }
+        return found;
+    }
+
+    /// Details of one world, on the same terms as group().
+    ProfileLookup world(string worldId)
+    {
+        bool startFetch;
+        ProfileLookup found = worldPanes.lookup(worldId, startFetch);
+        if (startFetch == false)
+            return found;
+
+        LinkStatus current = status();
+        string unavailable;
+        if (current.connected == false)
+            unavailable = "Not connected to vrcd-server";
+        else if (current.serverVersion < PROTOCOL_WORLDS)
+            unavailable = "This vrcd-server is too old for world details (needs protocol v23)";
+
+        if (unavailable.length > 0)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            worldPanes.forget(worldId);
+            return ProfileLookup(ProfileState.failed, null, unavailable);
+        }
+
+        logDebugging("Fetching world %s", worldId);
+        bool sent = sendMessage(JSONValue([
+            "type":     JSONValue("get_world"),
+            "world_id": JSONValue(worldId),
+        ]));
+
+        if (sent == false)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            worldPanes.storeFailure(worldId, "Not connected to vrcd-server");
             return ProfileLookup(ProfileState.failed, null,
                 "Not connected to vrcd-server");
         }
@@ -1784,6 +1828,8 @@ private:
     ProfileCache groupAnnouncements;
     /// Fetched admin list pages, keyed by `adminPageKey`.
     ProfileCache groupAdminPages;
+    /// Fetched world details, keyed by world ID.
+    ProfileCache worldPanes;
     GroupSnapshot groupList;
     GroupActionResult lastGroupAction;
     GroupAdminResult lastGroupAdmin;
@@ -2082,6 +2128,7 @@ private:
             groupPanes.dropUnresolved();
             groupAnnouncements.dropUnresolved();
             groupAdminPages.dropUnresolved();
+            worldPanes.dropUnresolved();
             notifyChange();
 
             logInfo("Reconnecting in %d second(s)", backoff.total!"seconds");
@@ -2505,6 +2552,10 @@ private:
 
         case "group":
             applyGroup(message);
+            break;
+
+        case "world":
+            applyWorld(message);
             break;
 
         case "group_announcement":
@@ -3117,6 +3168,29 @@ private:
             logWarn("Could not fetch groups: %s", error);
         else
             logInfo("Groups: %d", list.array.length);
+    }
+
+    /// Take in one `world` reply into the world cache.
+    void applyWorld(ref JSONValue message)
+    {
+        string worldId = jsonString(message, "world_id");
+        if (worldId.length == 0)
+            return;
+
+        bool success;
+        if (const(JSONValue) *v = "success" in message)
+            success = v.type == JSONType.true_;
+
+        const(JSONValue) *world = "world" in message;
+        if (success == false || world is null || world.type != JSONType.object)
+        {
+            string error = jsonString(message, "error");
+            worldPanes.storeFailure(worldId, error.length > 0 ? error : "World unavailable");
+            logDebugging("World %s failed: %s", worldId, error);
+            return;
+        }
+
+        worldPanes.store(worldId, world.toString());
     }
 
     /// Take in one `group` reply into the pane cache.

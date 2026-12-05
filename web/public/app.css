@@ -406,8 +406,8 @@ button.head { cursor: pointer; }
     border-radius: 8px; padding: .7rem .8rem; margin-bottom: 1rem;
 }
 
-/* Stand-in for the world thumbnail until an image proxy exists: a gradient
-   seeded from the world name, so the same world always looks the same. */
+/* World header. The gradient seeded from the world name is what shows until
+   the picture lands, and for a world that has none. */
 .shot {
     aspect-ratio: 16 / 9; border-radius: 10px; border: 1px solid var(--line);
     display: flex; flex-direction: column; justify-content: flex-end;
@@ -417,6 +417,8 @@ button.head { cursor: pointer; }
     background: linear-gradient(to top, rgba(10,10,14,.9), rgba(10,10,14,0) 70%); }
 .shot > * { position: relative; z-index: 1; }
 .shot .world { font-weight: 700; font-size: 1.1rem; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.shot > img { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; }
 
 /* Group banner. VRChat crops these to 3:1. */
 .gbanner {
@@ -451,6 +453,9 @@ button.head { cursor: pointer; }
 .kv dt { color: var(--dim); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .kv dd a { color: #9fc7ff; }
+.kv dd button.ref { background: none; border: 0; padding: 0; color: #9fc7ff;
+    cursor: pointer; text-align: left; }
+.kv dd button.ref:hover { text-decoration: underline; }
 
 .actions { display: flex; flex-direction: column; gap: .5rem; }
 .act {
@@ -459,6 +464,8 @@ button.head { cursor: pointer; }
     background: var(--panel); border: 1px solid var(--line-hi);
     border-radius: 8px; cursor: pointer;
 }
+a.act { display: flex; align-items: center; justify-content: center;
+    color: inherit; text-decoration: none; }
 .act:hover { background: var(--panel-hi); }
 .act.primary { background: var(--accent); border-color: var(--accent-hi); }
 .act.primary:hover { background: #3d5f94; }

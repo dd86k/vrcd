@@ -610,6 +610,36 @@ int main(string[] args)
             }
             return REQUEST_OK;
         })
+        .get(`/api/world/:world_id`, (ref HTTPRequest req)
+        {
+            if (authorized(req, true) == false)
+                return REQUEST_OK;
+
+            string *worldId = "world_id" in req.params;
+            if (worldId is null || isWorldId(*worldId) == false)
+            {
+                req.replyJSON(HTTPStatus.badRequest, `{"error":"bad world id"}`);
+                return REQUEST_OK;
+            }
+
+            // Same terms as /api/group: 202 while it comes down the link.
+            ProfileLookup found = link.world(*worldId);
+            final switch (found.state) with (ProfileState)
+            {
+            case ready:
+                req.addHeader("Cache-Control", "no-store");
+                req.replyJSON(HTTPStatus.ok, found.json);
+                break;
+            case pending:
+                req.replyJSON(202, `{"pending":true}`);
+                break;
+            case failed:
+                req.replyJSON(502,
+                    JSONValue([ "error": JSONValue(found.error) ]).toString());
+                break;
+            }
+            return REQUEST_OK;
+        })
         .get(`/api/announcement/:group_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
@@ -1458,6 +1488,23 @@ private bool isGroupId(string value)
     import std.string : startsWith;
 
     if (value.length < 5 || value.length > 64 || startsWith(value, "grp_") == false)
+        return false;
+
+    foreach (char c; value)
+    {
+        if (isAlphaNum(c) == false && c != '-' && c != '_')
+            return false;
+    }
+    return true;
+}
+
+/// Whether this looks like a VRChat world ID. vrcd-server builds a path out of it.
+private bool isWorldId(string value)
+{
+    import std.ascii : isAlphaNum;
+    import std.string : startsWith;
+
+    if (value.length < 6 || value.length > 64 || startsWith(value, "wrld_") == false)
         return false;
 
     foreach (char c; value)

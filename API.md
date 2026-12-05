@@ -159,7 +159,7 @@ Requires protocol version 6.
 
 ### `get_world`
 
-Request world name resolution.
+Request one world's details. Server replies with `world`. Answered from `cache_world` while the row is fresh, else fetched from VRChat (and written through), else from a stale row. The details are `server_version >= 23`; an older server replies with the name only.
 
 | Field      | Type   | Description                  |
 |------------|--------|------------------------------|
@@ -997,7 +997,10 @@ Response to `get_world`.
 |--------------|--------|----------------------|
 | `type`       | string | `"world"`            |
 | `world_id`   | string | World ID             |
-| `world_name` | string | Resolved world name  |
+| `world_name` | string | Resolved world name, or the ID when it could not be |
+| `success`    | bool   | Whether details were found (v23) |
+| `world`      | object | `{id, name, authorId, authorName, description, releaseStatus, createdAt, updatedAt, version, imageFileId, imageVersion}` (v23). The picture is the full image, else the thumbnail, as a file `get_image` serves |
+| `error`      | string | Present only on failure (v23) |
 
 ### `user`
 

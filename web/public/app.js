@@ -1595,7 +1595,18 @@ function detailPrintBody(body, print, image, title) {
     if (print.note) body.appendChild(el("div", "blurb", print.note));
 
     var kv = el("dl", "kv");
-    if (print.worldName) pair(kv, "World", print.worldName);
+    if (print.worldId && print.worldId.indexOf("wrld_") === 0) {
+        kv.appendChild(el("dt", null, "World"));
+        var dd = el("dd");
+        var world = el("button", "ref", print.worldName || print.worldId);
+        world.onclick = function () {
+            select({ kind: "world", id: print.worldId, name: print.worldName });
+        };
+        dd.appendChild(world);
+        kv.appendChild(dd);
+    } else if (print.worldName) {
+        pair(kv, "World", print.worldName);
+    }
     if (print.authorName) pair(kv, "Author", print.authorName);
     if (print.timestamp) pair(kv, "Taken", whenDate(print.timestamp));
     else if (print.createdAt) pair(kv, "Created", whenDate(print.createdAt));
@@ -5644,20 +5655,179 @@ function restoreCaret() {
     box.setSelectionRange(caretBox.at, caretBox.at);
 }
 
+/* -------------------------------------------------------------- worlds */
+
+/* World details from /api/world/:id, cached on the same terms as profiles. */
+var worldPanes = {};
+var worldPaneErrors = {};
+var worldPaneWaiting = {};
+
+/* VRChat's releaseStatus, as a pill. */
+var WORLD_RELEASE = { "public": "PUBLIC", "private": "PRIVATE", "hidden": "HIDDEN" };
+
+/* World ID of a location, or "" when it names no world. */
+function worldIdOf(location) {
+    if (!location || location.indexOf("wrld_") !== 0) return "";
+    var cut = location.indexOf(":");
+    return cut < 0 ? location : location.slice(0, cut);
+}
+
+/* The world's page on the VRChat website. */
+function worldURL(id) {
+    return "https://vrchat.com/home/world/" + encodeURIComponent(id);
+}
+
+/* World ID the detail pane is showing, or "". */
+function selectedWorld() {
+    if (view.sel === null) return "";
+    if (view.sel.kind === "world") return view.sel.id;
+    if (view.sel.kind === "instance") return worldIdOf(view.sel.id);
+    return "";
+}
+
+/* Held details for this world, or null with a fetch started. */
+function worldFor(id) {
+    if (worldPanes[id]) return worldPanes[id];
+    if (worldPaneWaiting[id]) return null;
+
+    var failed = worldPaneErrors[id];
+    if (failed && Date.now() - failed.at < PROFILE_ERROR_MS) return null;
+
+    worldPaneWaiting[id] = true;
+    fetchWorld(id, PROFILE_TRIES);
+    return null;
+}
+
+/* Last fetch error for this world, or "" while one is on its way. */
+function worldPaneError(id) {
+    if (worldPaneWaiting[id]) return "";
+    var failed = worldPaneErrors[id];
+    return failed ? failed.error : "";
+}
+
+function fetchWorld(id, tries) {
+    fetch("/api/world/" + encodeURIComponent(id)).then(function (r) {
+        if (r.status === 401) { location.href = "/login"; return null; }
+        if (r.status === 202) {
+            if (tries > 0)
+                setTimeout(function () { fetchWorld(id, tries - 1); }, PROFILE_RETRY_MS);
+            else
+                worldPaneDone(id, null, "vrcd-server did not answer in time");
+            return null;
+        }
+        return r.json().then(function (body) {
+            if (r.ok) worldPaneDone(id, body, null);
+            else worldPaneDone(id, null, body.error || "World unavailable");
+            return null;
+        });
+    }).catch(function () {
+        worldPaneDone(id, null, "Could not reach the vrcd web server");
+    });
+}
+
+function worldPaneDone(id, pane, error) {
+    delete worldPaneWaiting[id];
+    if (pane) {
+        worldPanes[id] = pane;
+        delete worldPaneErrors[id];
+    } else {
+        worldPaneErrors[id] = { error: error, at: Date.now() };
+    }
+    if (selectedWorld() === id) renderDetail();
+}
+
+/* The 16:9 header: the world's picture when there is one, over the gradient
+   seeded from its name. */
+function worldShot(name, world, isPrivate) {
+    var shot = el("div", "shot");
+    shot.style.background = isPrivate
+        ? "linear-gradient(140deg, #2a2a36, #1b1b24)"
+        : shotBackground(name);
+
+    if (world && world.imageFileId) {
+        var img = document.createElement("img");
+        img.alt = "";
+        shot.appendChild(img);
+        imageWhenVisible(img, world.imageFileId, world.imageVersion || 1, 1024);
+        viewable(shot, { id: world.imageFileId, version: world.imageVersion || 1 },
+            name, 1024);
+    }
+    shot.appendChild(el("div", "world", name));
+    return shot;
+}
+
+/* Author and dates of a world into a key/value list. The author opens their
+   profile. */
+function worldPairs(kv, world) {
+    if (world.authorName) {
+        kv.appendChild(el("dt", null, "Author"));
+        var dd = el("dd");
+        if (world.authorId) {
+            var who = el("button", "ref", world.authorName);
+            who.onclick = function () {
+                select({ kind: "person", id: world.authorId, name: world.authorName });
+            };
+            dd.appendChild(who);
+        } else {
+            dd.textContent = world.authorName;
+        }
+        kv.appendChild(dd);
+    }
+    if (world.createdAt) pair(kv, "Created", whenDate(world.createdAt));
+    if (world.updatedAt) pair(kv, "Updated", whenDate(world.updatedAt));
+    if (world.version > 0) pair(kv, "Version", String(world.version));
+}
+
+/* Opens the world's page on vrchat.com in a new tab. */
+function worldLink(id) {
+    var a = el("a", "act", "VRCHAT.COM");
+    a.href = worldURL(id);
+    a.rel = "noopener noreferrer";
+    a.target = "_blank";
+    return a;
+}
+
+/* A world on its own, opened from wherever one is named without an instance:
+   a print, for now. */
+function detailWorld(body, id, name) {
+    var world = worldFor(id);
+    var title = (world && world.name) || name || id;
+    document.getElementById("detailTitle").textContent = title;
+
+    body.appendChild(worldShot(title, world, false));
+
+    if (world) {
+        if (WORLD_RELEASE[world.releaseStatus]) {
+            var pills = el("div", "pills");
+            pills.appendChild(el("span", "pill", WORLD_RELEASE[world.releaseStatus]));
+            body.appendChild(pills);
+        }
+        if (world.description) body.appendChild(el("div", "blurb", world.description));
+    }
+
+    var kv = el("dl", "kv");
+    if (world) worldPairs(kv, world);
+    else pair(kv, "Details", worldPaneError(id) || "Loading...");
+    pair(kv, "World ID", id);
+    body.appendChild(kv);
+
+    var actions = el("div", "actions");
+    actions.appendChild(worldLink(id));
+    actions.appendChild(copyButton("Copy world ID", id));
+    body.appendChild(actions);
+}
+
 /* --------------------------------------------------------- detail pane */
 
 function detailInstance(body, group) {
     var name = groupName(group);
     var isPrivate = group.instance_id === "private";
     var meta = parseLocation(group.location);
+    var worldId = isPrivate ? "" : worldIdOf(group.location);
+    var world = worldId ? worldFor(worldId) : null;
     document.getElementById("detailTitle").textContent = name;
 
-    var shot = el("div", "shot");
-    shot.style.background = isPrivate
-        ? "linear-gradient(140deg, #2a2a36, #1b1b24)"
-        : shotBackground(name);
-    shot.appendChild(el("div", "world", name));
-    body.appendChild(shot);
+    body.appendChild(worldShot(name, world, isPrivate));
 
     var pills = el("div", "pills");
     if (isPrivate) {
@@ -5672,10 +5842,13 @@ function detailInstance(body, group) {
         }
     }
     body.appendChild(pills);
+    if (world && world.description) body.appendChild(el("div", "blurb", world.description));
 
     var kv = el("dl", "kv");
     pair(kv, "Friends", String(group.friends.length));
     if (group.location) pair(kv, "Location", group.location);
+    if (world) worldPairs(kv, world);
+    else if (worldPaneError(worldId)) pair(kv, "World", worldPaneError(worldId));
     body.appendChild(kv);
 
     var list = el("div", "flat");
@@ -5691,6 +5864,7 @@ function detailInstance(body, group) {
         actions.appendChild(joinButton(group.location, "SELF-INVITE"));
         actions.appendChild(copyButton("Copy location", group.location));
     }
+    if (worldId) actions.appendChild(worldLink(worldId));
     body.appendChild(actions);
 }
 
@@ -5787,6 +5961,11 @@ function renderDetailBody(body) {
         var known = findFriend(view.sel.id);
         if (known) detailFriend(body, known.friend, known.group);
         else detailPerson(body, view.sel.id, view.sel.name);
+        return;
+    }
+
+    if (view.sel.kind === "world") {
+        detailWorld(body, view.sel.id, view.sel.name);
         return;
     }
 

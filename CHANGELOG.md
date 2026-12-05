@@ -55,6 +55,8 @@ screen when necessary.
 - Friends and Friends+ instances are no longer labelled the wrong way round.
 - BOOP BACK offers exclusive emoji.
 - Group admin, same as the client.
+- Instance panes show the world: picture, author, description, and a link to
+  its page on vrchat.com. A print opens its world the same way.
 
 ### API
 
@@ -62,6 +64,8 @@ screen when necessary.
   `boop`.
 - Protocol version 22: group admin (`get_group_admin`, `group_admin`), and
   `group` carries the group's roles and your permissions.
+- Protocol version 23: `world` carries the world's details (author,
+  description, picture) and `success`.
 
 ### Packaging
 

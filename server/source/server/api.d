@@ -63,8 +63,9 @@ import vrcd.vrcx;
 /// 20 = friend requests (`friend_request`),
 /// 21 = a boop takes `inventory_item_id`,
 /// 22 = group admin (`get_group_admin`, `group_admin`), group panes carry
-/// `roles` and `myMember.permissions`.
-private enum int PROTOCOL_VERSION = 22;
+/// `roles` and `myMember.permissions`,
+/// 23 = `world` replies carry `success` and the `world` details.
+private enum int PROTOCOL_VERSION = 23;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -2357,9 +2358,10 @@ private class ClientHandler
             return;
         }
 
-        string worldName = worldId;
+        CachedWorld world;
         if (server.worldCache)
-            worldName = server.worldCache.resolve(worldId);
+            world = server.worldCache.details(worldId);
+        string worldName = world.found ? world.name : worldId;
 
         logDebugging("handleGetWorld: worldId=%s resolved=%s", worldId, worldName);
 
@@ -2367,7 +2369,12 @@ private class ClientHandler
             "type": JSONValue("world"),
             "world_id": JSONValue(worldId),
             "world_name": JSONValue(worldName),
+            "success": JSONValue(world.found),
         ]);
+        if (world.found)
+            resp["world"] = worldJSON(world);
+        else
+            resp["error"] = JSONValue(server.worldCache ? "World unavailable" : "No world cache");
         sendLine(resp.toString() ~ "\n");
     }
 

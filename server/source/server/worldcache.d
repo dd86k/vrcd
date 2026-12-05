@@ -152,17 +152,7 @@ class WorldCache
         if (name)
         {
             ttl = WORLD_TTL;
-            // Write-through, so the next run starts where this one left off.
-            // Only successes: a failure is about this moment, not the world,
-            // and a row saying a world is named "wrld_..." would outlive the
-            // outage that produced it.
-            if (store)
-            {
-                try
-                    store.cacheWorld(fetched);
-                catch (Exception e)
-                    logWarn("Failed to cache world %s: %s", worldId, e.msg);
-            }
+            keep(fetched);
         }
         else
         {
@@ -178,6 +168,20 @@ class WorldCache
 
         remember(worldId, name, now + ttl);
         return name;
+    }
+
+    /// Everything known about a world, for a pane that shows more than its
+    /// name: a fresh database row, else a fetch, else an old row. `found` is
+    /// false when none of those had it. Acquires the shared API mutex if one
+    /// is configured.
+    CachedWorld details(string worldId)
+    {
+        if (apiMutex)
+        {
+            synchronized (apiMutex)
+                return detailsLocked(worldId);
+        }
+        return detailsLocked(worldId);
     }
 
     /// Enrich a VRCEvent's content with a resolved world name.
@@ -239,6 +243,46 @@ class WorldCache
     }
 
 private:
+
+    /// details() with the shared API mutex already held.
+    ///
+    /// The memory tier is skipped: it holds names only, and a failure it
+    /// remembers is no reason to refuse a pane somebody opened on purpose.
+    /// The rate limiter still decides whether VRChat is asked.
+    CachedWorld detailsLocked(string worldId)
+    {
+        if (isResolvable(worldId) == false)
+            return CachedWorld.init;
+
+        long now = Clock.currTime.toUnixTime!long();
+
+        CachedWorld row = lookupStore(worldId, now, false);
+        if (row.found)
+            return row;
+
+        CachedWorld fetched = fetchWorld(worldId);
+        if (fetched.found)
+        {
+            keep(fetched);
+            remember(worldId, fetched.name, now + WORLD_TTL);
+            return fetched;
+        }
+
+        return lookupStore(worldId, now, true);
+    }
+
+    /// Write a fetched world through to the database. Only successes: a
+    /// failure is about this moment, not the world, and a row saying a world
+    /// is named "wrld_..." would outlive the outage that produced it.
+    void keep(ref CachedWorld world)
+    {
+        if (store is null)
+            return;
+        try
+            store.cacheWorld(world);
+        catch (Exception e)
+            logWarn("Failed to cache world %s: %s", world.id, e.msg);
+    }
 
     /// Put a name in the memory tier.
     void remember(string worldId, string name, long expiresAt)
@@ -351,3 +395,47 @@ private string jsonString(ref JSONValue json, string key)
     return null;
 }
 
+
+/// The `world` object of a `get_world` reply. The picture is the full image,
+/// else the thumbnail, as a file the image proxy can serve.
+JSONValue worldJSON(ref const(CachedWorld) world)
+{
+    import server.userimage : UserImage, parseImageURL;
+
+    UserImage picture = parseImageURL(world.imageUrl);
+    if (picture.fileId.length == 0)
+        picture = parseImageURL(world.thumbnailImageUrl);
+
+    return JSONValue([
+        "id":            JSONValue(world.id),
+        "name":          JSONValue(world.name),
+        "authorId":      JSONValue(world.authorId),
+        "authorName":    JSONValue(world.authorName),
+        "description":   JSONValue(world.description),
+        "releaseStatus": JSONValue(world.releaseStatus),
+        "createdAt":     JSONValue(world.createdAt),
+        "updatedAt":     JSONValue(world.updatedAt),
+        "version":       JSONValue(world.worldVersion),
+        "imageFileId":   JSONValue(picture.fileId),
+        "imageVersion":  JSONValue(picture.fileVersion),
+    ]);
+}
+
+unittest
+{
+    CachedWorld world;
+    world.id = "wrld_a";
+    world.name = "Somewhere";
+    world.imageUrl = "https://api.vrchat.cloud/api/1/file/file_0123abcd-0000-0000-0000-000000000000/3/file";
+    JSONValue j = worldJSON(world);
+    assert(j["name"].str == "Somewhere");
+    assert(j["imageFileId"].str == "file_0123abcd-0000-0000-0000-000000000000");
+    assert(j["imageVersion"].integer == 3);
+
+    // No usable image: the thumbnail is the fallback.
+    world.imageUrl = "https://d348imysud55la.cloudfront.net/thumbnails/x.png";
+    world.thumbnailImageUrl = "https://api.vrchat.cloud/api/1/image/file_0123abcd-0000-0000-0000-000000000001/2/256";
+    j = worldJSON(world);
+    assert(j["imageFileId"].str == "file_0123abcd-0000-0000-0000-000000000001");
+    assert(j["imageVersion"].integer == 2);
+}
