@@ -47,6 +47,19 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.0" date="2026-12-05">
+      <description>
+        <p>A new client front-end and group admin tools.</p>
+        <ul>
+          <li>The client is redrawn on a new UI toolkit, uses less power when idle, and has a font picker.</li>
+          <li>Edit your bio, links, pronouns and languages from your profile.</li>
+          <li>Add a private note on someone from their profile.</li>
+          <li>Group admin: answer join requests, manage members and roles, kick, ban and unban, and read the audit log.</li>
+          <li>Feed columns can be resized and hidden.</li>
+          <li>Answer a boop with an exclusive emoji.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-11-10">
       <description>
         <p>Notification rules and groups.</p>

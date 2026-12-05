@@ -107,7 +107,7 @@ modules:
       # Building a tag is more predictable than a commit
       - type: git
         url: https://github.com/dd86k/vrcd.git
-        tag: v0.5.0
+        tag: v0.6.0
 
       ## dub registry packages
       # Each archive is extracted (strip-components:1 drops the top-level
@@ -184,7 +184,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/dd86k/vrcd.git
-        tag: v0.5.0
+        tag: v0.6.0
 
       - type: archive
         url: https://codeload.github.com/adamdruppe/arsd/tar.gz/refs/tags/v12.1.2
