@@ -52,11 +52,12 @@ import vrcd.events : feedEventLabels, prettyNotifType, prettyPlatform;
 import vrcd.friends : FriendInfo, FriendRoster, InstanceGroup;
 import vrcd.notifications : NotificationInfo, NotificationResponse, prettyResponseLabel;
 import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PROFILE_LINKS_MAX,
-    PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
+    PROFILE_NOTE_MAX, PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
 import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
-    PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
+    PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROMOTIONS,
+    PROTOCOL_STATUS_RULES;
 import client.directories : steamScreenshotDir, vrcdAppDataPath, vrcdConfigPath, vrchatLogDir, vrchatPicturesDir;
 import client.feeddetail : eventContent, eventFields, eventUserId, eventWorldId, userPage, worldPage;
 import client.groups : AnnouncementLookup, GROUP_ADMIN_PAGE, GroupAdminEntry, GroupAdminLookup, GroupAdminPage,
@@ -1149,16 +1150,21 @@ private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
         string c = chosen.get;
         return friendSubject(link, paneKind(c) == PaneKind.person ? c : "");
     });
-    Node body = column(gap: 10)();
+    Node head = column(gap: 10)();
+    Node tail = column(gap: 10)();
     effect(() {
         FriendSubject s = subject.get;
-        untracked(() { body.setChildren(friendLines(link, s, chosen, armed)); });
+        untracked(() {
+            head.setChildren(friendLines(link, s, chosen));
+            tail.setChildren(friendActions(link, s, armed));
+        });
     });
-    return scroll()(pagePad()(panel("pane")(body)));
+    // The note sits apart from both, so a roster change does not take the box being typed in.
+    return scroll()(pagePad()(panel("pane")(column(gap: 10)(head, noteSlot(link, chosen), tail))));
 }
 
-/// Lines of the pane for `s`. CLOSE empties `chosen`, block and unfriend arm into `armed`.
-private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen, Signal!string armed)
+/// Who `s` is and what their profile says, at the top of the pane. CLOSE empties `chosen`.
+private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen)
 {
     ProfileView v = s.view;
     string name = v.displayName.length > 0 ? v.displayName : v.userId;
@@ -1213,11 +1219,18 @@ private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen, Sig
     detail("Links", v.bioLinks.join("\n"));
     detail("Languages", languageList(v.profile.languages));
     detail("Joined", v.profile.dateJoined);
-    // Your own note, which VRChat shows nobody else.
-    detail("Note", v.profile.note);
     if (more.length > 0)
         lines ~= hrule() ~ more;
+    return lines;
+}
 
+/// OPEN and SELF-INVITE where `s` can be joined, then NOTIFY WHEN ONLINE and MANAGE, block and unfriend
+/// arming into `armed`.
+private Node[] friendActions(Link link, FriendSubject s, Signal!string armed)
+{
+    ProfileView v = s.view;
+    string name = v.displayName.length > 0 ? v.displayName : v.userId;
+    Node[] lines;
     if (s.location.length > 0)
         lines ~= joinLines(link, s.location);
     // An invented person has no moderation path, and nobody manages themselves.
@@ -1228,6 +1241,98 @@ private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen, Sig
         lines ~= manageLines(link, v.userId, name, v.hasSnapshot, armed);
     }
     return lines;
+}
+
+/// Your note on the person `chosen` names, rebuilt only when the person changes. Nothing for yourself or an
+/// invented person.
+private Node noteSlot(Link link, Signal!string chosen)
+{
+    Computed!string who = computed(() {
+        string c = chosen.get;
+        return paneKind(c) == PaneKind.person && isDebugUser(c) == false && c != link.selfId.get ? c : "";
+    });
+    Node slot = column()();
+    effect(() {
+        string id = who.get;
+        untracked(() { slot.setChildren(id.length > 0 ? [noteLines(link, id)] : null); });
+    });
+    return slot;
+}
+
+/// Your note on `userId` under a rule with ADD NOTE or EDIT NOTE, or the box while editing.
+private Node noteLines(Link link, string userId)
+{
+    Computed!ProfileLookup fetched = computed(() => link.lookupProfile(userId));
+    Signal!bool editing = signal(false);
+    Signal!string draft = signal("");
+    // A save that landed closes the box, a refusal keeps it open with the reason.
+    uint saves = link.noteSaved.peek;
+    effect(() {
+        uint n = link.noteSaved.get;
+        if (n == saves)
+            return;
+        saves = n;
+        untracked(() { editing.set(false); });
+    });
+
+    Node body = column(gap: 10)();
+    effect(() {
+        bool e = editing.get;
+        untracked(() {
+            body.setChildren(e ? noteEditor(link, userId, draft, fetched, editing)
+                : noteView(link, draft, fetched, editing));
+        });
+    });
+    return body;
+}
+
+/// The note as VRChat has it and the button that seeds `draft` from it and starts `editing`.
+private Node[] noteView(Link link, Signal!string draft, Computed!ProfileLookup fetched, Signal!bool editing)
+{
+    Label text = label(() => fetched.get.profile.note.length > 0 ? fetched.get.profile.note : "None", wrap: true);
+    effect(() { text.setVariant(fetched.get.profile.note.length > 0 ? null : "muted"); });
+    Button edit = button("ADD NOTE", onClick: () {
+        batch(() {
+            draft.set(untracked(() => fetched.get).profile.note);
+            link.noteError.set("");
+            editing.set(true);
+        });
+    }, variant: "field", enabled: () => link.canEditNote() && fetched.get.state == ProfileState.ready,
+        tooltip: "Only you see it, here and in VRChat");
+    effect(() { edit.setCaption(fetched.get.profile.note.length > 0 ? "EDIT NOTE" : "ADD NOTE"); });
+    return [
+        hrule(),
+        row(gap: 12, cross: CrossAlign.start)(
+            expanded(column(gap: 4)(label("Note", "muted"), text)),
+            edit,
+        ),
+    ];
+}
+
+/// The box for your note on `userId`, SAVE NOTE sending `draft` once it differs, and CANCEL ending `editing`.
+private Node[] noteEditor(Link link, string userId, Signal!string draft, Computed!ProfileLookup fetched,
+    Signal!bool editing)
+{
+    bool tooLong() => count(draft.get.strip) > PROFILE_NOTE_MAX;
+    Label outcome = label(() => link.noteSaving.get ? "Saving" : link.noteError.get.length > 0
+        ? "Failed: " ~ link.noteError.get : tooLong() ? format("At most %d characters.", PROFILE_NOTE_MAX) : "",
+        wrap: true);
+    effect(() { outcome.setVariant(link.noteSaving.get ? "muted" : "error"); });
+
+    return [
+        hrule(),
+        label("Note", "muted"),
+        sized(h: 120)(textArea(draft, placeholder: "Only you see it, here and in VRChat", wrap: true,
+            accessName: "Note")),
+        label(() => format("%d/%d", count(draft.get.strip), PROFILE_NOTE_MAX), "monoMuted"),
+        row(gap: 16)(
+            button("SAVE NOTE", onClick: () { link.saveNote(userId, draft.peek.strip); }, variant: "primary",
+                enabled: () => link.canEditNote() && tooLong() == false
+                    && draft.get.strip != fetched.get.profile.note),
+            button("CANCEL", onClick: () { editing.set(false); }, enabled: () => link.noteSaving.get == false),
+            expanded(outcome),
+        ),
+    ];
 }
 
 /// OPEN and SELF-INVITE on instance `location` under a rule, and how the last one went.

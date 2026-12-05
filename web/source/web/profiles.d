@@ -153,6 +153,25 @@ class ProfileCache
         }
     }
 
+    /// Replace the note in a held profile. Nothing happens when none is held.
+    void setNote(string userId, string note)
+    {
+        import std.json : JSONType, JSONValue, parseJSON;
+
+        synchronized (mutex)
+        {
+            Entry *entry = userId in entries;
+            if (entry is null || entry.state != ProfileState.ready)
+                return;
+
+            JSONValue profile = parseJSON(entry.json);
+            if (profile.type != JSONType.object)
+                return;
+            profile["note"] = JSONValue(note);
+            entry.json = profile.toString();
+        }
+    }
+
     /// Forget every entry whose key starts with `prefix`.
     void forgetPrefix(string prefix)
     {
@@ -304,4 +323,20 @@ unittest
     assert(cache.lookup("usr_2", fetch).json == `{"a":1}`);
     cache.store("usr_2", `{"a":2}`);
     assert(cache.lookup("usr_2", fetch).json == `{"a":2}`);
+}
+
+unittest
+{
+    // A note lands in a held profile and nowhere else.
+    ProfileCache cache = new ProfileCache();
+    bool fetch;
+
+    cache.store("usr_a", `{"id":"usr_a","note":"old"}`);
+    cache.setNote("usr_a", "new");
+    assert(cache.lookup("usr_a", fetch).json == `{"id":"usr_a","note":"new"}`);
+
+    cache.setNote("usr_b", "nobody");
+    assert(cache.lookup("usr_b", fetch).state == ProfileState.pending);
+    cache.setNote("usr_b", "still nobody");
+    assert(cache.lookup("usr_b", fetch).json is null);
 }

@@ -288,6 +288,13 @@ struct CacheOf(T)
             Clock.currTime.toUnixTime!long(), T.init, error));
     }
 
+    /// The held profile for `userId` to patch in place, or null when none is held.
+    T* held(string userId)
+    {
+        Entry* entry = userId in entries;
+        return entry && entry.state == ProfileState.ready ? &entry.profile : null;
+    }
+
     /// Forget one entry, back to holding nothing for it.
     ///
     /// The lookup that came back `pending` marked the entry as being fetched.
@@ -560,4 +567,23 @@ unittest
     stranger.profile.status = "active";
     assert(stranger.displayName == "Nobody");
     assert(stranger.status == "active");
+}
+
+unittest
+{
+    // Only an answer can be patched: a pending or failed entry has no profile.
+    ProfileCache cache;
+    bool fetch;
+    assert(cache.held("usr_a") is null);
+    cache.lookup("usr_a", fetch);
+    assert(cache.held("usr_a") is null);
+
+    UserProfile p;
+    p.note = "old";
+    cache.store("usr_a", p);
+    cache.held("usr_a").note = "new";
+    assert(cache.lookup("usr_a", fetch).profile.note == "new");
+
+    cache.storeFailure("usr_b", "gone");
+    assert(cache.held("usr_b") is null);
 }

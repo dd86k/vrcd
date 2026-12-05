@@ -79,6 +79,9 @@ enum long PROTOCOL_BOOP_ITEMS = 21;
 /// `group_admin`) and group pages carrying roles and permissions.
 enum long PROTOCOL_GROUP_ADMIN = 22;
 
+/// Minimum server protocol version for writing your note on someone (`set_note`, `user_note`).
+enum long PROTOCOL_NOTES = 24;
+
 /// How many events to ask a catch-up for.
 ///
 /// The feed keeps `FEED_CAPACITY` entries and back-fills the rest a page at a
@@ -451,6 +454,18 @@ class ServerConnection
         logDebugging("sendSetProfile: %s", edit.object.keys);
         edit["type"] = JSONValue("set_profile");
         sendMessage(edit);
+    }
+
+    /// Write your note on `userId`, empty to clear it. Server replies with `set_note_result` and broadcasts
+    /// `user_note` on success. Requires PROTOCOL_NOTES.
+    void sendSetNote(string userId, string note)
+    {
+        logDebugging("sendSetNote: %s", userId);
+        sendMessage(JSONValue([
+            "type": JSONValue("set_note"),
+            "user_id": JSONValue(userId),
+            "note": JSONValue(note),
+        ]));
     }
 
     /// Replace the whole rule set. The server broadcasts `promotions` to

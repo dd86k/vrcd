@@ -85,6 +85,9 @@ private enum long PROTOCOL_GROUP_ADMIN = 22;
 /// Protocol version whose `world` replies carry the world details.
 private enum long PROTOCOL_WORLDS = 23;
 
+/// Protocol version that added user notes (`set_note`, `user_note`).
+private enum long PROTOCOL_NOTES = 24;
+
 /// Byte budget for proxied images. Thumbnails run tens of kilobytes each, so
 /// this holds a few hundred of them; past that the oldest are dropped and
 /// re-fetched if they are looked at again.
@@ -206,6 +209,29 @@ struct ProfileUpdate
     bool pending;
     bool success;
     string error;
+}
+
+/// Outcome of the most recent note edit, on the same terms as `ProfileUpdate`.
+struct NoteUpdate
+{
+    /// False until a note edit has been asked for this session.
+    bool attempted;
+    /// True while vrcd-server has yet to answer for one.
+    bool pending;
+    bool success;
+    string error;
+    /// Who the note is about.
+    string userId;
+}
+
+/// Last note change vrcd-server announced, so the page can patch the profile
+/// it holds. `revision` counts changes this session, so a page that missed one
+/// knows to drop what it holds.
+struct NoteChange
+{
+    long revision;
+    string userId;
+    string note;
 }
 
 /// A VRChat sign-in prompt vrcd-server has delegated to its front-ends.
@@ -552,6 +578,27 @@ class ServerLink
     {
         synchronized (stateMutex)
             return linkStatus.serverVersion >= PROTOCOL_PROFILE_EDIT;
+    }
+
+    /// Outcome of the most recent note edit.
+    NoteUpdate noteResult()
+    {
+        synchronized (stateMutex)
+            return lastNote;
+    }
+
+    /// Last note change vrcd-server announced.
+    NoteChange noteChange()
+    {
+        synchronized (stateMutex)
+            return lastNoteChange;
+    }
+
+    /// Whether vrcd-server is new enough to take a note edit.
+    bool canEditNotes()
+    {
+        synchronized (stateMutex)
+            return linkStatus.serverVersion >= PROTOCOL_NOTES;
     }
 
     /// Pending notifications, oldest first. Empty until the server's
@@ -1642,6 +1689,49 @@ class ServerLink
         logWarn("Profile edit dropped: no link to vrcd-server");
     }
 
+    /// Write our note on `userId`, empty to clear it. Safe to call from an HTTP
+    /// thread. The reply arrives as a `set_note_result`.
+    void requestNote(string userId, string note)
+    {
+        logInfo("Editing note on %s", userId);
+
+        NoteUpdate asked;
+        asked.attempted = true;
+        asked.pending = true;
+        asked.userId = userId;
+
+        // An invented person has no account for VRChat to file a note under.
+        if (debugFakes && isDebugUser(userId))
+        {
+            asked.pending = false;
+            asked.error = "Not sent: this person is a debug fake";
+            synchronized (stateMutex)
+                lastNote = asked;
+            notifyChange();
+            return;
+        }
+
+        synchronized (stateMutex)
+            lastNote = asked;
+        notifyChange();
+
+        if (sendMessage(JSONValue([
+            "type":    JSONValue("set_note"),
+            "user_id": JSONValue(userId),
+            "note":    JSONValue(note),
+        ])))
+            return;
+
+        asked.pending = false;
+        asked.error = "Not connected to vrcd-server";
+
+        synchronized (stateMutex)
+            lastNote = asked;
+        notifyChange();
+
+        logWarn("Note edit dropped: no link to vrcd-server");
+    }
+
     /// Answer a notification: `accept` or `hide` on a v1 one, `respond` or
     /// `hide` on a v2 one, `boop` on either kind of boop. Safe to call from an
     /// HTTP thread; the reply arrives asynchronously as a
@@ -1807,6 +1897,8 @@ private:
     NotifyActionResult lastNotifyAction;
     StatusUpdate lastStatus;
     ProfileUpdate lastProfile;
+    NoteUpdate lastNote;
+    NoteChange lastNoteChange;
     AuthPrompt pendingAuth;
     /// One per entry in CONTENT_SECTIONS, in that order.
     ContentSnapshot[CONTENT_SECTIONS.length] sections;
@@ -2084,6 +2176,11 @@ private:
                 {
                     lastProfile.pending = false;
                     lastProfile.error = "Not connected to vrcd-server";
+                }
+                if (lastNote.pending)
+                {
+                    lastNote.pending = false;
+                    lastNote.error = "Not connected to vrcd-server";
                 }
 
                 // A request that was in flight died with the socket. The
@@ -2650,6 +2747,43 @@ private:
                 logInfo("Profile updated");
             else
                 logWarn("Profile update failed: %s", profileError);
+            break;
+
+        case "set_note_result":
+            string noteError = jsonString(message, "error");
+            bool noteOK;
+            if (const(JSONValue) *v = "success" in message)
+                noteOK = v.type == JSONType.true_;
+
+            synchronized (stateMutex)
+            {
+                lastNote.attempted = true;
+                lastNote.pending = false;
+                lastNote.success = noteOK;
+                lastNote.error = noteError;
+                lastNote.userId = jsonString(message, "user_id");
+            }
+            notifyChange();
+
+            if (noteOK)
+                logInfo("Note saved");
+            else
+                logWarn("Note edit failed: %s", noteError);
+            break;
+
+        case "user_note":
+            string notedId = jsonString(message, "user_id");
+            if (notedId.length == 0)
+                break;
+            string note = jsonString(message, "note");
+            profiles.setNote(notedId, note);
+            synchronized (stateMutex)
+            {
+                ++lastNoteChange.revision;
+                lastNoteChange.userId = notedId;
+                lastNoteChange.note = note;
+            }
+            notifyChange();
             break;
 
         case "auth_request":

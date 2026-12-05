@@ -344,6 +344,25 @@ string buildStateJSON(ServerLink link)
         ]);
     }
 
+    root["can_note"] = JSONValue(link.canEditNotes());
+    NoteUpdate noteUpdate = link.noteResult();
+    if (noteUpdate.attempted)
+    {
+        root["note_action"] = JSONValue([
+            "attempted": JSONValue(true),
+            "pending":   JSONValue(noteUpdate.pending),
+            "success":   JSONValue(noteUpdate.success),
+            "error":     JSONValue(noteUpdate.error),
+            "user_id":   JSONValue(noteUpdate.userId),
+        ]);
+    }
+    NoteChange noteChange = link.noteChange();
+    root["note_change"] = JSONValue([
+        "revision": JSONValue(noteChange.revision),
+        "user_id":  JSONValue(noteChange.userId),
+        "note":     JSONValue(noteChange.note),
+    ]);
+
     if (notifyAction.attempted)
     {
         root["notify_action"] = JSONValue([

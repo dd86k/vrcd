@@ -357,6 +357,24 @@ int main(string[] args)
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
             return REQUEST_OK;
         })
+        .post(`/api/note`, (ref HTTPRequest req)
+        {
+            if (authorized(req, true) == false)
+                return REQUEST_OK;
+
+            string userId, note;
+            if (noteRequest(req.payload, userId, note) == false)
+            {
+                req.replyJSON(HTTPStatus.badRequest, `{"error":"bad note"}`);
+                return REQUEST_OK;
+            }
+
+            // Fire and forget, like /api/profile: the outcome reaches every
+            // browser in the next snapshot, with the note change beside it.
+            link.requestNote(userId, note);
+            req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
+            return REQUEST_OK;
+        })
         .get(`/api/content/:section`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
@@ -1171,6 +1189,38 @@ private string promotionRules(ubyte[] payload, out PromotionRule[] rules)
         rules ~= rule;
     }
     return null;
+}
+
+/// Pull a note edit out of a /api/note request body. False unless it names a
+/// user and carries a note no longer than VRChat takes.
+private bool noteRequest(ubyte[] payload, out string userId, out string note)
+{
+    import std.range : walkLength;
+    import vrcd.profilefields : PROFILE_NOTE_MAX;
+
+    if (payload.length == 0)
+        return false;
+
+    JSONValue body_;
+    try body_ = parseJSON(cast(const(char)[])payload);
+    catch (JSONException ex)
+    {
+        logWarn("Malformed note request: %s", ex.msg);
+        return false;
+    }
+
+    if (body_.type != JSONType.object)
+        return false;
+
+    if (const(JSONValue) *v = "user_id" in body_)
+        if (v.type == JSONType.string)
+            userId = v.str;
+    const(JSONValue) *jnote = "note" in body_;
+    if (jnote is null || jnote.type != JSONType.string)
+        return false;
+    note = strip(jnote.str);
+
+    return isUserId(userId) && walkLength(note) <= PROFILE_NOTE_MAX;
 }
 
 /// Pull a moderation out of a /api/moderation request body. Returns false when

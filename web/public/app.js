@@ -35,6 +35,7 @@ var STATUS_MESSAGE_MAX = 32;
    goes through; here they only keep a box from taking a character that would
    come back refused. */
 var BIO_MAX = 512;
+var NOTE_MAX = 256;
 var PRONOUNS_MAX = 32;
 var LINKS_MAX = 3;
 var LANGUAGES_MAX = 3;
@@ -393,6 +394,13 @@ var statusPending = false;
 var profileDraft = null;
 var profilePending = false;
 var profileWasPending = false;
+/* The note editor on somebody else's pane, staged like the profile editor:
+   null while closed, else whose note it is and what is in the box. */
+var noteDraft = null;
+var notePending = false;
+var noteWasPending = false;
+/* Last `note_change` revision seen, -1 before the first snapshot. */
+var lastNoteRevision = -1;
 /* False until a snapshot has been through the reporters. The snapshot carries
    the last outcome indefinitely, so a page that just opened would otherwise
    announce a change somebody made an hour ago; the line under the picker still
@@ -5032,6 +5040,14 @@ function renderProfile(body, person, opts) {
         body.appendChild(links);
     }
 
+    // VRChat's own private memo about this person, which only you can see.
+    var noteOpen = noteDraft !== null && noteDraft.userId === p.id;
+    if (noteOpen) noteEditor(body, p);
+    else if (p.note) {
+        body.appendChild(el("div", "section", "Note"));
+        body.appendChild(el("div", "bio", p.note));
+    }
+
     body.appendChild(el("div", "section", "Details"));
     var kv = el("dl", "kv");
     // The picker already says which one is on, and says it larger.
@@ -5047,8 +5063,6 @@ function renderProfile(body, person, opts) {
     // never for yourself: "last seen" about the person reading it is noise.
     if (p.lastActivity && opts.where === undefined && opts.editStatus === undefined)
         pair(kv, "Last seen", whenDate(p.lastActivity));
-    // VRChat's own private memo about this person, which only you can see.
-    if (p.note) pair(kv, "Note", p.note);
     pair(kv, "User ID", p.id);
     body.appendChild(kv);
 
@@ -5057,6 +5071,10 @@ function renderProfile(body, person, opts) {
     if (opts.friend === true) {
         var watch = watchButton(p.id);
         if (watch) actions.appendChild(watch);
+    }
+    if (opts.moderate && noteOpen === false) {
+        var note = noteButton(p, full);
+        if (note) actions.appendChild(note);
     }
     actions.appendChild(copyButton("Copy user ID", p.id));
     if (opts.moderate && opts.friend === false) friendRequestAction(actions, p.id, full);
@@ -5385,6 +5403,106 @@ function bioCount(text) {
     // box's own maxlength counts those units too, so it stops a little early
     // rather than a little late, which is the right way round.
     return Array.from(text).length + " / " + BIO_MAX;
+}
+
+/* ADD NOTE or EDIT NOTE on somebody else's pane, or null when vrcd-server is
+   too old to take one. Waits for the profile, since that is where the note
+   being edited comes from. */
+function noteButton(p, full) {
+    if (state.can_note !== true) return null;
+
+    var open = el("button", "act", p.note ? "EDIT NOTE" : "ADD NOTE");
+    open.disabled = full === null || state.connected === false;
+    open.onclick = function () {
+        noteDraft = { userId: p.id, text: p.note || "" };
+        renderDetail();
+    };
+    return open;
+}
+
+/* The note box, staged like the profile editor: nothing is sent until SAVE
+   NOTE, and typing does not redraw the pane. */
+function noteEditor(body, p) {
+    var busy = notePending ||
+        (state.note_action !== undefined && state.note_action.pending === true);
+    var offline = state.connected === false;
+
+    body.appendChild(el("div", "section", "Note"));
+    var box = el("textarea", "note-input");
+    box.id = "noteText";
+    box.rows = 4;
+    box.maxLength = NOTE_MAX;
+    box.placeholder = "Only you can see this. VRChat shows it in-game too.";
+    box.value = noteDraft.text;
+    box.disabled = busy || offline;
+    body.appendChild(box);
+
+    var count = el("div", "hint", noteCount(noteDraft.text));
+    body.appendChild(count);
+
+    var actions = el("div", "actions");
+    var save = el("button", "act", busy ? "SAVING..." : "SAVE NOTE");
+    save.onclick = function () { sendNote(p); };
+    actions.appendChild(save);
+
+    var cancel = el("button", "act", "CANCEL");
+    cancel.disabled = busy;
+    cancel.onclick = function () {
+        noteDraft = null;
+        renderDetail();
+    };
+    actions.appendChild(cancel);
+    body.appendChild(actions);
+
+    var result = state.note_action;
+    if (busy === false && result !== undefined && result.user_id === p.id && result.error)
+        body.appendChild(el("div", "err", result.error));
+
+    function arm() {
+        var dirty = noteDraft.text.trim() !== (p.note || "");
+        save.disabled = busy || offline || dirty === false;
+        save.classList.toggle("primary", save.disabled === false);
+    }
+
+    box.oninput = function (ev) {
+        noteDraft.text = ev.target.value;
+        count.textContent = noteCount(noteDraft.text);
+        arm();
+    };
+    arm();
+}
+
+/* Code points against the cap, as bioCount does. */
+function noteCount(text) {
+    return Array.from(text).length + " / " + NOTE_MAX;
+}
+
+/* Send the draft. An unchanged one closes the editor instead. */
+function sendNote(p) {
+    var text = noteDraft.text.trim();
+    if (text === (p.note || "")) {
+        noteDraft = null;
+        renderDetail();
+        return;
+    }
+
+    notePending = true;
+    renderDetail();
+
+    fetch("/api/note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: p.id, note: text })
+    }).then(function (r) {
+        if (r.ok) return;
+        notePending = false;
+        showToast("The vrcd web server refused that note", true);
+        renderDetail();
+    }).catch(function () {
+        notePending = false;
+        showToast("Could not reach the vrcd web server", true);
+        renderDetail();
+    });
 }
 
 /* The languages already picked, each one press away from going, and a list to
@@ -6474,6 +6592,8 @@ function applyState(message) {
         // nobody would want dropped by a reconnect, and the link comes back.
         profilePending = false;
         profileWasPending = false;
+        notePending = false;
+        noteWasPending = false;
         // Same for a moderation: the result it is waiting on died with the
         // link, and a button stuck on "SENDING..." is worse than one that can
         // be pressed again.
@@ -6498,6 +6618,7 @@ function applyState(message) {
         forgetImageErrors();
     }
 
+    applyNoteChange();
     render();
     // Each reporter is told whether this is the first snapshot this page has
     // seen, which is flipped here rather than in them: a first snapshot
@@ -6516,6 +6637,7 @@ function applyState(message) {
     dropReplacedAnnouncements();
     reportProfile();
     syncContent();
+    reportNote();
     alertPromoted();
 }
 
@@ -6555,6 +6677,51 @@ function reportProfile() {
     showToast(result.success
         ? "Profile updated"
         : "Profile change failed: " + result.error, !result.success);
+}
+
+/* A note edit that has been answered, watched as the pending flag falling for
+   the same reason as reportProfile. Only this page's own save closes its
+   editor. */
+function reportNote() {
+    var result = state.note_action;
+    if (!result || !result.attempted) return;
+
+    if (result.pending) {
+        noteWasPending = true;
+        return;
+    }
+    if (noteWasPending === false) return;
+    noteWasPending = false;
+
+    var mine = notePending;
+    notePending = false;
+
+    if (result.success && mine && noteDraft !== null && noteDraft.userId === result.user_id)
+        noteDraft = null;
+    renderDetail();
+
+    showToast(result.success
+        ? "Note saved"
+        : "Note change failed: " + result.error, !result.success);
+}
+
+/* Patch a held profile with the note vrcd-server says changed. A skipped
+   revision means a change went by unseen, so every held profile goes and is
+   fetched again when next opened. Runs before the redraw. */
+function applyNoteChange() {
+    var change = state.note_change;
+    if (!change) return;
+
+    var gap = change.revision - lastNoteRevision;
+    var first = lastNoteRevision < 0;
+    lastNoteRevision = change.revision;
+    if (first || gap === 0) return;
+
+    if (gap === 1) {
+        if (profiles[change.user_id]) profiles[change.user_id].note = change.note;
+    } else {
+        profiles = {};
+    }
 }
 
 function reportStatus(seeding) {

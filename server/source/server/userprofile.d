@@ -351,6 +351,19 @@ class UserProfileCache
             entries.remove(userId);
     }
 
+    /// Put a freshly written note into the cached profile, if one is held.
+    /// Patched in place since the note is the only field that moved, and
+    /// refetching for it would spend a VRChat call on what we just sent.
+    void setNote(string userId, string note)
+    {
+        synchronized (mutex)
+        {
+            Entry* entry = userId in entries;
+            if (entry && entry.profile.type == JSONType.object)
+                entry.profile["note"] = JSONValue(note);
+        }
+    }
+
 private:
     struct Entry
     {

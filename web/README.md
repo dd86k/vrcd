@@ -127,6 +127,7 @@ appears.
 | POST | `/api/upload` | cookie | `{"tag":"gallery"\|"icon"\|"sticker"\|"emoji"\|"print","data_base64":"...","note":"..."}` |
 | POST | `/api/moderation` | cookie | `{"action":"mute"\|"unmute"\|"block"\|"unblock"\|"unfriend"\|"friend_request"\|"cancel_friend_request","user_id":"usr_..."}`, or `{"action":"refresh"}` to re-list |
 | GET | `/api/user/:user_id` | cookie | One person's full profile, and the fetch that fills it |
+| POST | `/api/note` | cookie | `{"user_id":"usr_...","note":"..."}`, sets your private note on someone, empty clears it |
 | GET | `/api/badge?url=` | cookie | One proxied badge image, by the URL a profile carries |
 | GET | `/api/image/:file_id` | cookie | One proxied VRChat image, `?v=` version and `?size=` edge |
 | POST | `/api/debug` | cookie | `{"action":"friend_request"}` puts a fake notification in the inbox; `clear` takes them out. 403 without `--debug` |

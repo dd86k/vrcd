@@ -32,8 +32,8 @@ import vrcd.notifications : NotificationChange, NotificationInfo, applyNotificat
 import vrcd.promotions : PromotionRule, WATCH_RULE_COOLDOWN, WATCH_RULE_EVENT, WATCH_RULE_ID, WATCH_RULE_NAME,
     buildRulesJSON, parsePromotionsMessage;
 import client.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS,
-    PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_PROFILE_EDIT, PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS,
-    PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
+    PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROFILE_EDIT, PROTOCOL_PROFILES,
+    PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
 import client.content : FILES_PAGE, FilesPage, InventoryPage, parseFilesReply, parseInventoryReply, parsePrintsReply,
     refreshedSection, saveImageAs, uploadProblem;
 import client.directories : userDownloadsDir, vrcdAppDataPath;
@@ -238,6 +238,9 @@ final class Link
     Signal!bool profileSaving;     /// SAVE PROFILE sent, no answer yet
     Signal!string profileError;    /// why the last profile edit failed, or empty
     Signal!uint profileSaved;      /// bumped as VRChat takes a profile edit
+    Signal!bool noteSaving;        /// SAVE NOTE sent, no answer yet
+    Signal!string noteError;       /// why the last note edit failed, or empty
+    Signal!uint noteSaved;         /// bumped as VRChat takes a note this front-end sent
     Signal!string location;        /// own instance from the local log
     Signal!AuthPrompt auth;        /// sign-in vrcd-server is waiting for
     Signal!(string[]) profiles;    /// saved connection names, in order
@@ -362,6 +365,9 @@ final class Link
         profileSaving = signal(false);
         profileError = signal("");
         profileSaved = signal(0u);
+        noteSaving = signal(false);
+        noteError = signal("");
+        noteSaved = signal(0u);
         location = signal("");
         auth = signal(AuthPrompt.init);
         profiles = signal(profileNames());
@@ -501,6 +507,8 @@ final class Link
             statusError.set("");
             profileSaving.set(false);
             profileError.set("");
+            noteSaving.set(false);
+            noteError.set("");
             vrchatStatus.set("Unknown");
             rateLimit.set("");
             stats.set("");
@@ -824,6 +832,25 @@ final class Link
         batch(() {
             profileSaving.set(true);
             profileError.set("");
+        });
+        return true;
+    }
+
+    /// True if a note edit can be sent now. Follows the link.
+    bool canEditNote()
+    {
+        return connected.get && protocol.get >= PROTOCOL_NOTES && noteSaving.get == false;
+    }
+
+    /// Sends `note` as your note on `userId`, one at a time. True if it went out.
+    bool saveNote(string userId, string note)
+    {
+        if (conn is null || untracked(() => canEditNote()) == false)
+            return false;
+        conn.sendSetNote(userId, note);
+        batch(() {
+            noteSaving.set(true);
+            noteError.set("");
         });
         return true;
     }
@@ -1874,6 +1901,7 @@ final class Link
         groupsLoading.set(false);
         rulesSaving.set(false);
         profileSaving.set(false);
+        noteSaving.set(false);
         groupActing.set("");
         adminActing.set("");
         groupCache.dropUnresolved();
@@ -2445,6 +2473,35 @@ final class Link
             }
             profileSaving.set(false);
             profileError.set(why);
+            break;
+
+        case "set_note_result":
+            string why;
+            if (const(JSONValue)* v = "success" in msg)
+                if (v.type != JSONType.true_)
+                    why = "Refused";
+            if (const(JSONValue)* v = "error" in msg)
+                if (v.type == JSONType.string)
+                    why = v.str;
+            if (why.length == 0)
+                noteSaved.set(noteSaved.peek + 1);
+            noteSaving.set(false);
+            noteError.set(why);
+            break;
+
+        case "user_note":
+            string userId, note;
+            if (const(JSONValue)* v = "user_id" in msg)
+                if (v.type == JSONType.string)
+                    userId = v.str;
+            if (const(JSONValue)* v = "note" in msg)
+                if (v.type == JSONType.string)
+                    note = v.str;
+            if (UserProfile* p = profileCache.held(userId))
+            {
+                p.note = note;
+                profilesLanded.set(profilesLanded.peek + 1);
+            }
             break;
 
         case "error":

@@ -19,6 +19,9 @@ enum size_t PROFILE_LINKS_MAX = 3;
 /// ditto
 enum size_t PROFILE_LANGUAGES_MAX = 3;
 
+/// Longest private note on another user VRChat takes, in code points.
+enum size_t PROFILE_NOTE_MAX = 256;
+
 /// Whether this is a language code VRChat would take as a `language_` tag.
 ///
 /// The shape is checked, not the membership. VRChat's list is ISO 639-3 plus a

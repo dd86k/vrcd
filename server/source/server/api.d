@@ -64,8 +64,9 @@ import vrcd.vrcx;
 /// 21 = a boop takes `inventory_item_id`,
 /// 22 = group admin (`get_group_admin`, `group_admin`), group panes carry
 /// `roles` and `myMember.permissions`,
-/// 23 = `world` replies carry `success` and the `world` details.
-private enum int PROTOCOL_VERSION = 23;
+/// 23 = `world` replies carry `success` and the `world` details,
+/// 24 = user notes (`set_note`, `user_note`).
+private enum int PROTOCOL_VERSION = 24;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -1296,6 +1297,23 @@ class APIServer
                 client.sendLine(line);
     }
 
+    /// Tell every authenticated client the note on this user changed.
+    void broadcastUserNote(string userId, string note)
+    {
+        string line = JSONValue([
+            "type":    JSONValue("user_note"),
+            "user_id": JSONValue(userId),
+            "note":    JSONValue(note),
+        ]).toString() ~ "\n";
+
+        clientsMutex.lock();
+        scope(exit) clientsMutex.unlock();
+
+        foreach (client; clients)
+            if (client.authenticated)
+                client.sendLine(line);
+    }
+
     /// Broadcast current status to all authenticated clients.
     void broadcastStatus()
     {
@@ -1851,6 +1869,14 @@ private class ClientHandler
                         return;
                     }
                     handleSetProfile(msg);
+                    break;
+                case "set_note":
+                    if (authenticated == false)
+                    {
+                        sendError("Not authenticated");
+                        return;
+                    }
+                    handleSetNote(msg);
                     break;
                 case "auth_response":
                     if (authenticated == false)
@@ -3298,6 +3324,93 @@ private class ClientHandler
         catch (Exception e)
         {
             finish(false, e.msg);
+        }
+    }
+
+    /// Reply to `set_note`: write our private note on a user. An empty note
+    /// clears it. Failures ride in `set_note_result` so the editor stops saving.
+    /// On success every client gets `user_note`, since each holds its own copy
+    /// of the profile the note is drawn from.
+    void handleSetNote(JSONValue msg)
+    {
+        import std.range : walkLength;
+
+        string userId, note;
+        if (const(JSONValue)* v = "user_id" in msg)
+            if (v.type == JSONType.string)
+                userId = v.str;
+        if (const(JSONValue)* v = "note" in msg)
+            if (v.type == JSONType.string)
+                note = strip(v.str);
+
+        void sendResult(bool success, string error)
+        {
+            JSONValue result = JSONValue([
+                "type":    JSONValue("set_note_result"),
+                "user_id": JSONValue(userId),
+                "success": JSONValue(success),
+            ]);
+            if (error.length > 0)
+                result["error"] = JSONValue(error);
+            sendLine(result.toString() ~ "\n");
+        }
+
+        if (isUserId(userId) == false)
+        {
+            sendResult(false, "Not a user ID");
+            return;
+        }
+        if (walkLength(note) > PROFILE_NOTE_MAX)
+        {
+            sendResult(false, "Note is longer than " ~
+                PROFILE_NOTE_MAX.to!string() ~ " characters");
+            return;
+        }
+
+        if (server.httpClient is null || server.apiMutex is null)
+        {
+            sendResult(false, server.noClientError());
+            return;
+        }
+
+        server.apiMutex.lock();
+        scope(exit) server.apiMutex.unlock();
+
+        if (server.rateLimiter && server.rateLimiter.isBlocked())
+        {
+            sendResult(false, "Rate limited by VRChat, try again later");
+            return;
+        }
+
+        try
+        {
+            JSONValue payload = JSONValue([
+                "targetUserId": JSONValue(userId),
+                "note":         JSONValue(note),
+            ]);
+            HTTPResponse resp = server.httpClient.postJSON("/userNotes",
+                payload.toString());
+            logDebugging("handleSetNote: VRC POST /userNotes (%s) -> HTTP %d",
+                userId, resp.code);
+            if (server.rateLimiter)
+            {
+                server.rateLimiter.update(resp);
+                server.broadcastStatus();
+            }
+
+            if (resp.code < 200 || resp.code >= 300)
+            {
+                sendResult(false, vrchatError(resp));
+                return;
+            }
+
+            server.userProfiles.setNote(userId, note);
+            server.broadcastUserNote(userId, note);
+            sendResult(true, null);
+        }
+        catch (Exception e)
+        {
+            sendResult(false, e.msg);
         }
     }
 

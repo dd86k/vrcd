@@ -67,6 +67,8 @@ Protocol versions:
 - `20` = friend requests (`friend_request`, `friend_request_result`)
 - `21` = a `boop` takes `inventory_item_id`
 - `22` = group admin (`get_group_admin`, `group_admin`), `group` carries `roles` and `myMember.permissions`
+- `23` = `world` replies carry `success` and the `world` details
+- `24` = user notes (`set_note`, `set_note_result`, `user_note`)
 
 **Failure:**
 ```json
@@ -402,6 +404,16 @@ Limits are checked before any call is made: bio 512 code points, pronouns 32, at
 | `pronouns`  | string | Optional. Pronouns                                              |
 | `bio_links` | array  | Optional. Links pinned under the bio, in order                   |
 | `languages` | array  | Optional. ISO 639-3 codes without the `language_` prefix         |
+
+### `set_note`
+
+Write the logged-in user's private note on another user, as `POST userNotes`. The note is VRChat's, so it also shows in-game and on vrchat.com. An empty note clears it. Longer than 256 code points is refused before any call. The server replies with `set_note_result`, preceded on success by a `user_note` broadcast. Requires `server_version >= 24`.
+
+| Field     | Type   | Description                     |
+|-----------|--------|---------------------------------|
+| `type`    | string | `"set_note"`                    |
+| `user_id` | string | Who the note is about           |
+| `note`    | string | The whole note, trimmed         |
 
 ### `get_files`
 
@@ -816,6 +828,27 @@ A failure does not mean nothing changed. Bio, links and pronouns are one call an
 | `type`    | string | `"set_profile_result"`                       |
 | `success` | bool   | Whether the whole edit succeeded             |
 | `error`   | string | Error description (present only on failure)  |
+
+### `set_note_result`
+
+Reply to a `set_note` request, sent only to the requesting client.
+
+| Field     | Type   | Description                                  |
+|-----------|--------|----------------------------------------------|
+| `type`    | string | `"set_note_result"`                          |
+| `user_id` | string | Who the note was about                       |
+| `success` | bool   | Whether VRChat took it                       |
+| `error`   | string | Error description (present only on failure)  |
+
+### `user_note`
+
+Broadcast to all authenticated clients after a successful `set_note`. A front-end holding that user's profile replaces its `note` with this one. The server's own cached profile is patched the same way, so the next `get_user` already carries it.
+
+| Field     | Type   | Description                     |
+|-----------|--------|---------------------------------|
+| `type`    | string | `"user_note"`                   |
+| `user_id` | string | Who the note is about           |
+| `note`    | string | The note as written, empty when cleared |
 
 ### `moderations`
 
