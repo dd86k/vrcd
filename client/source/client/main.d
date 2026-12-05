@@ -10,12 +10,6 @@ import std.json;
 import std.stdio : stderr;
 
 import bindbc.sdl : SDL_HINT_APP_ID, SDL_HINT_APP_NAME, SDL_RegisterEvents, SDL_SetHint;
-version (BindSDL_Static) {}
-else
-{
-    import bindbc.loader : LoadMsg;
-    import bindbc.sdl : loadSDL;
-}
 import ddlogger;
 import dentrite.c.sdl : DtEvent = SDL_Event;
 import dentrite.host : Alarm, LibraryStyles;
@@ -183,25 +177,6 @@ private int run(Options o, LogRing ring)
     long since = o.since >= 0 ? o.since : p.lastEventId;
 
     loadTLS();
-    // dentrite links SDL3 itself, bindbc-sdl binds the same library for the backend's SDL_PushEvent.
-    version (BindSDL_Static)
-        logInfo("SDL3 binding: static");
-    else
-    {
-        // The soname first, which is the library dentrite linked: libSDL3.so, when a development package put it
-        // there, can be another copy than the one an AppImage bundles, and events pushed to it never arrive.
-        LoadMsg sdl = LoadMsg.noLibrary;
-        version (Posix)
-            sdl = loadSDL("libSDL3.so.0");
-        if (sdl == LoadMsg.noLibrary)
-            sdl = loadSDL();
-        if (sdl != LoadMsg.success)
-        {
-            logError("SDL3 could not be loaded (%s)", sdl);
-            return 1;
-        }
-        logInfo("SDL3 binding: dynamic");
-    }
     SDL_SetHint(SDL_HINT_APP_ID, "io.github.dd86k.vrcd");
     SDL_SetHint(SDL_HINT_APP_NAME, "vrcd");
 

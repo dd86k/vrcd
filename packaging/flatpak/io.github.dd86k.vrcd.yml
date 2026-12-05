@@ -51,8 +51,7 @@ modules:
         strip-components: 1
 
   # No SDL, FreeType or HarfBuzz modules: the runtime carries sdl3, sdl3-image,
-  # freetype and harfbuzz, and the Sdk their development files. The Platform has
-  # no bare `libSDL3.so`, so the client binds libSDL3.so.0, see main.d.
+  # freetype and harfbuzz, and the Sdk their development files.
 
   ## vrcd client
   - name: vrcd-client
@@ -156,7 +155,8 @@ modules:
     build-commands:
       # The GitHub archive's dub.json has no top-level version, and the textual
       # replace patch_json does above would hit a dependency's "version": "*".
-      - perl -0777 -i -pe 's/\{/{\n  "version": "12.1.2",/' .dub/packages/arsd-official/12.1.2/arsd-official/dub.json
+      - |
+        perl -0777 -i -pe 's/\{/{\n  "version": "12.1.2",/' .dub/packages/arsd-official/12.1.2/arsd-official/dub.json
 
       # Same git-to-path rewrite as the client, ddcurl's own included: every
       # reference to ddlogger has to land on the one copy or dub sees two.

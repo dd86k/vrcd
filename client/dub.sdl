@@ -33,10 +33,11 @@ lflags "/SUBSYSTEM:WINDOWS" "/ENTRY:mainCRTStartup" platform="windows-dmd"
 lflags "/SUBSYSTEM:WINDOWS" "/ENTRY:wmainCRTStartup" platform="windows-ldc"
 
 # SDL3 linked as a shared library, so it is updated with the rest of the system.
-# dentrite links it, bindbc-sdl binds the same library at run time for the
-# backend's SDL_PushEvent.
+# bindbc-sdl binds statically. Its dynamic wrappers define SDL's C names too,
+# and under LDC they replace the ones dentrite calls, null until loadSDL.
+# dentrite calls SDL from a module constructor, so that crashed before main.
 configuration "application" {
-	subConfiguration "bindbc-sdl" "dynamic"
+	subConfiguration "bindbc-sdl" "static"
 }
 
 # SDL3 linked in, for hosts that ship no SDL3 new enough or where a single
