@@ -10,8 +10,8 @@ Rules:
 
 ## v0.6.0
 
-New client front-end on dentrite, profile editing in the client, and group
-admin tools.
+New client front-end on dentrite, profile editing in the client, group admin
+tools, and user notes.
 
 dentrite is a signal-driven, hybrid retained-mode UI library for D with proper
 widgets, AccessKit for accessbility, dead accent keys, and only redraws on
@@ -39,6 +39,8 @@ screen when necessary.
 - BOOP BACK offers your uploaded emoji again, and exclusive ones.
 - Group admin (ADMIN on a group you moderate): answer join requests, search
   members, give and take roles, kick, ban and unban, and read the audit log.
+- Add or edit your private note on someone from their profile. The note is
+  VRChat's, so it also shows in-game.
 
 ### Server
 
@@ -49,6 +51,7 @@ screen when necessary.
 - Group admin: join requests, members, bans and the audit log, a page at a
   time, and the actions on them.
 - Mock scenarios can carry a group's admin lists (`groupAdmin`).
+- Writes your private note on a user to VRChat and tells every front-end.
 
 ### Web
 
@@ -57,6 +60,7 @@ screen when necessary.
 - Group admin, same as the client.
 - Instance panes show the world: picture, author, description, and a link to
   its page on vrchat.com. A print opens its world the same way.
+- Add or edit your private note on someone from their profile.
 
 ### API
 
@@ -66,6 +70,8 @@ screen when necessary.
   `group` carries the group's roles and your permissions.
 - Protocol version 23: `world` carries the world's details (author,
   description, picture) and `success`.
+- Protocol version 24: user notes (`set_note`, `set_note_result`,
+  `user_note`).
 
 ### Packaging
 
