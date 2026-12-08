@@ -8,7 +8,7 @@ license "BSD-3-Clause-Clear"
 dependency "bindbc-sdl" version="==2.4.2"
 dependency "ddlogger" repository="git+https://github.com/dd86k/ddlogger.git" version="dcab663a80d496c1d3c7fee4c406ed7f763e5fdb"
 # Needs FreeType and HarfBuzz.
-dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="222fbf5ed00edc088bea6f2f1f109e8c843e3220"
+dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="685c4373773ed0b30fc3bafcbce4217f3f893cd4"
 
 # Needed when adding configurations
 mainSourceFile "source/client/main.d"
@@ -40,9 +40,10 @@ configuration "application" {
 	subConfiguration "bindbc-sdl" "static"
 }
 
-# SDL3 linked in, for hosts that ship no SDL3 new enough or where a single
-# self-contained binary is wanted. Needs dentrite's winlibs/libSDL3.a, built by
-# `rdmd tools/winlibs.d --sdl3` in its package folder.
+# SDL3, and on Linux FreeType and HarfBuzz, linked in, for hosts that ship no
+# SDL3 new enough or where a self-contained binary is wanted. Needs dentrite's
+# deps/, built by `rdmd tools/deps.d --sdl3 --freetype --harfbuzz` in its
+# package folder.
 configuration "static" {
 	subConfiguration "bindbc-sdl" "static"
 	subConfiguration "dentrite:sdl3" "static"

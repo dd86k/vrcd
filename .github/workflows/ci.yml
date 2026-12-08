@@ -93,7 +93,7 @@ jobs:
       - name: Fetch dub packages
         run: dub upgrade --missing-only -s -v
 
-      # dentrite links SDL3, FreeType and HarfBuzz from winlibs\ in its package
+      # dentrite links SDL3, FreeType and HarfBuzz from deps\ in its package
       # folder, which the dub cache above keeps once built.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

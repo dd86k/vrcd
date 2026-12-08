@@ -16,7 +16,7 @@
         build\      the same archives expanded, and safe to delete
 
     Except sqlite3.lib, which goes to the repository root (see Build-Sqlite),
-    and dentrite's libraries, which go to winlibs\ in its package folder (see
+    and dentrite's libraries, which go to deps\ in its package folder (see
     Get-DentriteLibraries).
 
     Run this once, then packaging\package-windows.ps1.
@@ -64,9 +64,9 @@ $CurlSha256       = 'e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f2
 $SqliteYear       = '2026'
 $SqliteAmalgam    = 'sqlite-amalgamation-3530400'
 $SqliteSha256     = '1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d'
-# Sources for dentrite's tools\winlibs.d, which builds FreeType and HarfBuzz
+# Sources for dentrite's tools\deps.d, which builds FreeType and HarfBuzz
 # static. GitHub tag archives. zlib and libpng are compiled into FreeType and
-# their versions are set by winlibs.d, so they follow the pinned dentrite.
+# their versions are set by deps.d, so they follow the pinned dentrite.
 $FreetypeVersion  = '2.13.3'
 $FreetypeSha256   = 'a7165cb405dfce349ae64d6f59efb2567565ca8edbacbeff2a8d0e4cfa779cf5'
 $HarfbuzzVersion  = '15.2.0'
@@ -256,10 +256,10 @@ function Find-Dentrite
     return $path
 }
 
-# dentrite links SDL3.lib, freetype.lib and harfbuzz.lib from winlibs\ in its
+# dentrite links SDL3.lib, freetype.lib and harfbuzz.lib from deps\ in its
 # own package folder, and copies the DLLs there next to the program. FreeType
-# and HarfBuzz are built static by its tools\winlibs.d, so they ship as
-# licences only. The pinned source zips go where winlibs.d looks for its
+# and HarfBuzz are built static by its tools\deps.d, so they ship as
+# licences only. The pinned source zips go where deps.d looks for its
 # downloads, so it downloads nothing.
 function Get-DentriteLibraries
 {
@@ -271,7 +271,7 @@ function Get-DentriteLibraries
     Copy-ZipEntry $sdlZip 'lib/x64/SDL3.dll' (Join-Path $BinDir 'SDL3.dll')
     Copy-ZipEntry $sdlZip 'LICENSE.txt' (Join-Path $LicenseDir 'SDL3-LICENSE.txt')
 
-    # Named the way winlibs.d names its downloads.
+    # Named the way deps.d names its downloads.
     $sources = @(
         @{
             Name = "freetype-$FreetypeVersion.zip"; Sha256 = $FreetypeSha256
@@ -305,39 +305,39 @@ function Get-DentriteLibraries
     }
 
     $dentrite = Find-Dentrite
-    $winlibs  = Join-Path $dentrite 'winlibs'
+    $deps     = Join-Path $dentrite 'deps'
     Write-Host "  dentrite at $dentrite"
-    New-Item -ItemType Directory -Path $winlibs -Force | Out-Null
+    New-Item -ItemType Directory -Path $deps -Force | Out-Null
 
-    Copy-ZipEntry $sdlZip 'lib/x64/SDL3.lib' (Join-Path $winlibs 'SDL3.lib')
-    Copy-Item -Path (Join-Path $BinDir 'SDL3.dll'), (Join-Path $BinDir 'SDL3_image.dll') -Destination $winlibs -Force
+    Copy-ZipEntry $sdlZip 'lib/x64/SDL3.lib' (Join-Path $deps 'SDL3.lib')
+    Copy-Item -Path (Join-Path $BinDir 'SDL3.dll'), (Join-Path $BinDir 'SDL3_image.dll') -Destination $deps -Force
 
-    $built = (Test-Path (Join-Path $winlibs 'freetype.lib')) -and (Test-Path (Join-Path $winlibs 'harfbuzz.lib'))
+    $built = (Test-Path (Join-Path $deps 'freetype.lib')) -and (Test-Path (Join-Path $deps 'harfbuzz.lib'))
     if ($built -and (-not $Force))
     {
-        Write-Host "  keeping FreeType and HarfBuzz in $winlibs"
+        Write-Host "  keeping FreeType and HarfBuzz in $deps"
         return
     }
 
-    $src = Join-Path $winlibs 'src'
+    $src = Join-Path $deps 'src'
     New-Item -ItemType Directory -Path $src -Force | Out-Null
     Copy-Item -Path $zips -Destination $src -Force
 
     $dc = Get-Command 'dmd', 'ldc2' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $dc)
     {
-        throw 'no dmd or ldc2 on PATH to run winlibs.d with'
+        throw 'no dmd or ldc2 on PATH to run deps.d with'
     }
 
     # From build\, where the compiler leaves its objects.
     Push-Location $WorkDir
     try
     {
-        & $dc.Source -run (Join-Path $dentrite 'tools\winlibs.d') `
+        & $dc.Source -run (Join-Path $dentrite 'tools\deps.d') `
             "--freetype=$FreetypeVersion" "--harfbuzz=$HarfbuzzVersion"
         if ($LASTEXITCODE -ne 0)
         {
-            throw "winlibs.d failed with exit code $LASTEXITCODE"
+            throw "deps.d failed with exit code $LASTEXITCODE"
         }
     }
     finally
@@ -345,18 +345,18 @@ function Get-DentriteLibraries
         Pop-Location
     }
 
-    # Any other zip is one winlibs.d downloaded itself, unchecked: a dentrite
+    # Any other zip is one deps.d downloaded itself, unchecked: a dentrite
     # bump moved its zlib or libpng.
     $pinned   = $sources | ForEach-Object { $_.Name }
     $unpinned = Get-ChildItem -Path $src -Filter '*.zip' | Where-Object { $_.Name -notin $pinned }
     if ($unpinned)
     {
-        throw "winlibs.d downloaded $(($unpinned | ForEach-Object { $_.Name }) -join ', '), pin it in this script"
+        throw "deps.d downloaded $(($unpinned | ForEach-Object { $_.Name }) -join ', '), pin it in this script"
     }
 
     # Objects and sources, kept out of dub's package cache, which CI caches.
-    Remove-Item -Path (Join-Path $winlibs 'obj'), $src -Recurse -Force
-    Write-Host "  built FreeType and HarfBuzz into $winlibs"
+    Remove-Item -Path (Join-Path $deps 'obj'), $src -Recurse -Force
+    Write-Host "  built FreeType and HarfBuzz into $deps"
 }
 
 function Get-Curl

@@ -78,7 +78,7 @@ modules:
       # deps pointing at the pre-extracted archives, then drop the git entries
       # from selections.json so there is no version conflict.
       - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' client/dub.sdl
-      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/222fbf5ed00edc088bea6f2f1f109e8c843e3220/dentrite"|' client/dub.sdl
+      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/685c4373773ed0b30fc3bafcbce4217f3f893cd4/dentrite"|' client/dub.sdl
       - |
         cat > client/dub.selections.json <<'EOF'
         {
@@ -141,9 +141,9 @@ modules:
         strip-components: 1
 
       - type: archive
-        url: https://github.com/dd86k/dentrite/archive/222fbf5ed00edc088bea6f2f1f109e8c843e3220.tar.gz
-        sha256: 7210c24d6a1a711a06e3e826c381c1b096a9187b18cf678d3eb50db49b879c32
-        dest: .dub/packages/dentrite/222fbf5ed00edc088bea6f2f1f109e8c843e3220/dentrite
+        url: https://github.com/dd86k/dentrite/archive/685c4373773ed0b30fc3bafcbce4217f3f893cd4.tar.gz
+        sha256: 58864fed0f8c1f9ad94355b082bdb7c0b191b485a4a4392f86f314db13747847
+        dest: .dub/packages/dentrite/685c4373773ed0b30fc3bafcbce4217f3f893cd4/dentrite
         strip-components: 1
 
   ## vrcd server, for "Use local server": the client looks beside itself

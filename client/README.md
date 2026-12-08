@@ -147,8 +147,8 @@ System packages:
 | Ubuntu | `libsdl3-dev`, `libfreetype-dev`, `libharfbuzz-dev` | `libsdl3-0`, `libfreetype6`, `libharfbuzz0b` |
 | Alpine | `sdl3-dev`, `freetype-dev`, `harfbuzz-dev` | `sdl3`, `freetype`, `harfbuzz` |
 
-Under `-c static` SDL3 is not needed at all, see below. On Windows, dentrite
-links from its `winlibs` folder and puts the DLLs there beside the binary.
+Under `-c static` none of the three are needed on Linux, see below. On Windows, dentrite
+links from its `deps` folder and puts the DLLs there beside the binary.
 `packaging/fetch-deps-windows.ps1` fills it.
 
 OpenSSL 3.x shared libraries (`libssl.so.3`, `libcrypto.so.3`) are loaded dynamically at run time for TLS support. They are not a build dependency.
@@ -157,14 +157,14 @@ OpenSSL 3.x shared libraries (`libssl.so.3`, `libcrypto.so.3`) are loaded dynami
 
 ```bash
 dub build :client              # SDL3 as a shared library (default)
-dub build :client -c static    # SDL3 linked in
+dub build :client -c static    # SDL3 linked in, and FreeType and HarfBuzz on Linux
 dub test :client
 ```
 
 | Configuration | SDL3 | Notes |
 |---------------|------|-------|
 | `application` (default) | shared library | Updated with the rest of the system |
-| `static` | linked in | For hosts with no SDL3 new enough, or a self-contained binary. Needs dentrite's `winlibs/libSDL3.a`, built by `rdmd tools/winlibs.d --sdl3` in its package folder. FreeType and HarfBuzz stay shared |
+| `static` | linked in | For hosts with no SDL3 new enough, or a self-contained binary. Needs dentrite's `deps/`, built by `rdmd tools/deps.d --sdl3 --freetype --harfbuzz` in its package folder. On Linux, FreeType and HarfBuzz are linked in too |
 
 Which one a build used is logged at startup as `SDL3 binding: dynamic` or `SDL3 binding: static`.
 

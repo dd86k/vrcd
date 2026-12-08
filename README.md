@@ -149,7 +149,7 @@ Needs a D compiler with front-end version 2.104 (DMD >=2.104, GDC >=14, LDC >=1.
 See each component's README for dependencies, configuration, and architecture details.
 
 In short:
-- Client needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :client -c static` links SDL3 in.
+- Client needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :client -c static` links SDL3 in, and FreeType and HarfBuzz on Linux.
 - Server needs the sqlite library, and optionally OpenSSL. libcurl is loaded at run time by default, and only needed at build time with `dub build :server -c static`.
 
 ```bash
@@ -249,7 +249,7 @@ powershell -executionpolicy bypass packaging/package-windows.ps1      # Zips cli
 The first script downloads the DLLs the two binaries load at run time, since
 Windows ships none of them, compiles the sqlite3 amalgamation into
 `sqlite3.lib` for the server to link against, and has dentrite's
-`tools/winlibs.d` build static FreeType and HarfBuzz into `winlibs/` in
+`tools/deps.d` build static FreeType and HarfBuzz into `deps/` in
 dentrite's dub package folder, beside the `SDL3.lib` it links. The builds need
 Visual Studio Build Tools with the C++ workload and are found through
 `vswhere`, so a plain PowerShell prompt is enough. Having run it once, a plain
