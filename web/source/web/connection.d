@@ -2,7 +2,7 @@
 ///
 /// A single background thread owns the socket: it connects, authenticates,
 /// answers keepalive pings, and keeps a snapshot of the logged-in user that
-/// HTTP request handlers read from any MHD thread.
+/// HTTP request handlers read from any ddhttpd thread.
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear

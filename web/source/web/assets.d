@@ -26,8 +26,8 @@ struct Asset
 {
     /// File contents. Empty when the file could not be read.
     const(void)[] content;
-    /// Value for the Content-Type header, zero-terminated.
-    const(char) *contentType;
+    /// Value for the Content-Type header.
+    string contentType;
 
     /// True when the file was found and read.
     bool found() const { return contentType !is null; }
@@ -53,7 +53,7 @@ class AssetStore
             return Asset.init;
         }
 
-        const(char) *type = contentTypeFor(extension(name));
+        string type = contentTypeFor(extension(name));
         if (type is null)
         {
             logWarn("Rejected asset '%s': unhandled file type", name);
@@ -186,22 +186,22 @@ unittest
 }
 
 /// Content type for a file extension. Null for anything not served.
-private const(char)* contentTypeFor(string ext)
+private string contentTypeFor(string ext)
 {
     switch (ext)
     {
-    case ".html": return "text/html; charset=utf-8".ptr;
-    case ".css":  return "text/css; charset=utf-8".ptr;
-    case ".js":   return "text/javascript; charset=utf-8".ptr;
-    case ".json": return "application/json".ptr;
-    case ".webmanifest": return "application/manifest+json".ptr;
-    case ".svg":  return "image/svg+xml".ptr;
-    case ".png":  return "image/png".ptr;
-    case ".jpg", ".jpeg": return "image/jpeg".ptr;
-    case ".webp": return "image/webp".ptr;
-    case ".ico":  return "image/x-icon".ptr;
-    case ".woff2": return "font/woff2".ptr;
-    case ".txt":  return "text/plain; charset=utf-8".ptr;
+    case ".html": return "text/html; charset=utf-8";
+    case ".css":  return "text/css; charset=utf-8";
+    case ".js":   return "text/javascript; charset=utf-8";
+    case ".json": return "application/json";
+    case ".webmanifest": return "application/manifest+json";
+    case ".svg":  return "image/svg+xml";
+    case ".png":  return "image/png";
+    case ".jpg", ".jpeg": return "image/jpeg";
+    case ".webp": return "image/webp";
+    case ".ico":  return "image/x-icon";
+    case ".woff2": return "font/woff2";
+    case ".txt":  return "text/plain; charset=utf-8";
     default:      return null;
     }
 }

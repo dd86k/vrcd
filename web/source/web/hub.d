@@ -1,11 +1,7 @@
 /// Fan-out of state snapshots and feed events to connected browsers.
 ///
 /// One thread per browser, and that thread only ever sends: it parks on a
-/// condition variable until something moves, then writes. This is deliberate.
-/// ddhttpd's `send_frame` writes the frame header and payload as two separate
-/// socket writes with no lock, so two threads sending on one connection would
-/// interleave and corrupt the stream. Keeping every write on the connection's
-/// own thread sidesteps that entirely.
+/// condition variable until something moves, then writes.
 ///
 /// The timed wait doubles as a heartbeat: on timeout we send a ping, which is
 /// how a browser that vanished without a close frame gets noticed.
@@ -15,9 +11,8 @@
 /// a bounded ring and each connection sends the slice it has not seen; a
 /// browser that falls behind the ring gets a fresh reset instead of a gap.
 ///
-/// If the page ever needs to send messages up this socket, this needs a reader
-/// thread and a per-connection send mutex. Browser-to-server actions go over
-/// plain HTTP instead (see the join endpoint in app.d), which keeps that out.
+/// Nothing reads from this socket. Browser-to-server actions go over plain HTTP
+/// instead (see the join endpoint in app.d).
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear

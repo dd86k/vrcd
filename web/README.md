@@ -1,8 +1,8 @@
 # vrcd Web
 
 Browser front-end for vrcd. Links to vrcd-server over the same JSON-L API the
-SDL client uses, and serves the roster and event feed as HTML over ddhttpd
-(libmicrohttpd). It never talks to VRChat directly.
+SDL client uses, and serves the roster and event feed as HTML over ddhttpd.
+It never talks to VRChat directly.
 
 ## Usage
 
@@ -207,7 +207,7 @@ buffered.
 
 ```
 +---------------------+     +----------------------+
-| ServerLink thread   |     | libmicrohttpd thread |
+| ServerLink thread   |     | ddhttpd event loop   |
 | - TCP to vrcd-server|     | - HTTP handlers      |
 | - reconnect/backoff |     +----------------------+
 +----------+----------+
@@ -224,17 +224,12 @@ buffered.
   authenticates, answers pings, parses the handful of message types the page
   renders, and reconnects with a 2 second backoff doubling to 60 seconds. Its
   state is behind a mutex so HTTP handlers can read it from any thread.
-- **libmicrohttpd threads** -- run the HTTP handlers. They read link state and
+- **ddhttpd event loop** -- runs the HTTP handlers. They read link state and
   reply; they never block on the network thread.
 - **Browser threads** -- one per WebSocket, spawned by ddhttpd. Each parks on a
   condition variable until something moves, then writes.
 
-The one-way rule for browser threads is deliberate. ddhttpd's `send_frame`
-writes the frame header and payload as two separate socket writes with no lock,
-so two threads sending on one connection would interleave and corrupt the
-stream. Keeping every write on the connection's own thread sidesteps that. If
-the page ever needs to send messages up the socket, that needs a reader thread
-and a per-connection send mutex.
+Nothing reads from the browser sockets: actions go over plain HTTP.
 
 ### Broadcast model
 
@@ -619,7 +614,7 @@ a live view, not an archive with gap tracking.
 Entry point. Parses arguments, resolves the web root (before anything else
 starts, so a missing document root is a startup error), wires the link
 callbacks to the hub, registers every route, and parks the main thread while
-libmicrohttpd serves.
+ddhttpd serves.
 
 ### `web/connection.d`
 TCP client for the vrcd-server JSON-L API, on its own thread.
@@ -975,15 +970,10 @@ deleted (`version: 0`, which the proxy would refuse anyway).
 
 | Package | Purpose |
 |---------|---------|
-| `ddhttpd` | HTTP and WebSocket server (libmicrohttpd wrapper) |
+| `ddhttpd` | HTTP and WebSocket server |
 | `ddlogger` | Structured logging |
 
-System packages:
-- Ubuntu: `libmicrohttpd12t64` (runtime), or `libmicrohttpd-dev` for a static
-  binding via `subConfiguration "ddhttpd" "static-binding"`
-
-ddhttpd loads libmicrohttpd dynamically by default, so no development package
-is needed to build.
+No system packages: ddhttpd needs only the D runtime and Phobos.
 
 ## Building
 

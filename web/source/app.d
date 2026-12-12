@@ -14,7 +14,7 @@ import std.conv : ConvException, to;
 import std.getopt;
 import std.json;
 import std.stdio;
-import std.string : lastIndexOf, strip, toStringz;
+import std.string : lastIndexOf, strip;
 
 import ddhttpd;
 import ddlogger;
@@ -168,7 +168,7 @@ int main(string[] args)
             // WebSocket -- authorized once at the upgrade -- while every
             // request beside it starts arriving cookie-less and 401s.
             if (sessions.renew(token))
-                req.addHeader("Set-Cookie", toStringz(sessionCookie(token)));
+                req.addHeader("Set-Cookie", sessionCookie(token));
             return true;
         }
 
@@ -186,7 +186,7 @@ int main(string[] args)
         if (asset.found == false)
         {
             req.reply(HTTPStatus.notFound,
-                HTTPReply.copyBuffer(HTTPMsg.notFound), ContentType.text_plain.ptr);
+                HTTPReply.staticBuffer("Not Found"), ContentType.textPlain);
             return;
         }
 
@@ -204,15 +204,13 @@ int main(string[] args)
         .get(`/`, (ref HTTPRequest req)
         {
             if (authorized(req, false) == false)
-                return REQUEST_OK;
+                return;
 
             serveAsset(req, "index.html");
-            return REQUEST_OK;
         })
         .get(`/login`, (ref HTTPRequest req)
         {
             serveAsset(req, "login.html");
-            return REQUEST_OK;
         })
         // Left open: the stylesheets and scripts carry no state, and the login
         // page needs its own before there is a session to check.
@@ -222,12 +220,11 @@ int main(string[] args)
             if (name is null)
             {
                 req.reply(HTTPStatus.notFound,
-                    HTTPReply.copyBuffer(HTTPMsg.notFound), ContentType.text_plain.ptr);
-                return REQUEST_OK;
+                    HTTPReply.staticBuffer("Not Found"), ContentType.textPlain);
+                return;
             }
 
             serveAsset(req, *name);
-            return REQUEST_OK;
         })
         // Both live at the root rather than under /static/ because their paths
         // are load-bearing: a worker's scope is the directory it was served
@@ -238,12 +235,10 @@ int main(string[] args)
         .get(`/sw.js`, (ref HTTPRequest req)
         {
             serveAsset(req, "sw.js");
-            return REQUEST_OK;
         })
         .get(`/manifest.webmanifest`, (ref HTTPRequest req)
         {
             serveAsset(req, "manifest.webmanifest");
-            return REQUEST_OK;
         })
         .post(`/login`, (ref HTTPRequest req)
         {
@@ -252,58 +247,54 @@ int main(string[] args)
             {
                 logWarn("Rejected sign-in attempt");
                 req.redirect(303, "/login?bad");
-                return REQUEST_OK;
+                return;
             }
 
-            req.addHeader("Set-Cookie", toStringz(sessionCookie(token)));
+            req.addHeader("Set-Cookie", sessionCookie(token));
             req.redirect(303, "/");
-            return REQUEST_OK;
         })
         .get(`/api/state`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             req.replyJSON(HTTPStatus.ok, buildStateJSON(link));
-            return REQUEST_OK;
         })
         .get(`/api/wsticket`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             req.replyJSON(HTTPStatus.ok, `{"ticket":"` ~ sessions.issueTicket() ~ `"}`);
-            return REQUEST_OK;
         })
         .post(`/api/join`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string location = joinLocation(req.payload);
             if (location.length == 0)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"missing location"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget: the outcome arrives as a join_instance_result
             // and reaches the page through the next broadcast.
             link.requestJoin(location);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/notification`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             NotifyRequest notify;
             if (notificationAction(req.payload, notify) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"missing notification_id or action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/join: the outcome arrives as a
@@ -313,19 +304,18 @@ int main(string[] args)
                 notify.apiVersion, notify.responseType, notify.responseData,
                 notify.userId, notify.emojiId, notify.emojiVersion, notify.itemId);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/status`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             StatusRequest status;
             if (statusRequest(req.payload, status) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"bad status or nothing to change"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/join: waiting for the answer here
@@ -334,19 +324,18 @@ int main(string[] args)
             link.requestStatus(status.status, status.description,
                 status.hasDescription);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/profile`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             ProfileRequest profile;
             if (profileRequest(req.payload, profile) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"nothing to change"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/status: the outcome arrives as a
@@ -355,61 +344,58 @@ int main(string[] args)
             link.requestProfile(profile.fields, profile.bio, profile.pronouns,
                 profile.links, profile.languages);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/note`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string userId, note;
             if (noteRequest(req.payload, userId, note) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad note"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/profile: the outcome reaches every
             // browser in the next snapshot, with the note change beside it.
             link.requestNote(userId, note);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .get(`/api/content/:section`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *section = "section" in req.params;
             if (section is null || contentSectionIndex(*section) < 0)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"unknown section"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // A first look starts the fetch and comes back with `loading`, so
             // the page has something to draw while vrcd-server asks VRChat.
             // `refresh=1` is the section's reload button, `more=1` its next
             // page.
-            if (req.param("more") == "1")
+            if (req.query("more") == "1")
                 link.requestMoreContent(*section);
             else
-                link.requestContent(*section, req.param("refresh") == "1");
+                link.requestContent(*section, req.query("refresh") == "1");
 
             req.replyJSON(HTTPStatus.ok, buildContentJSON(link, *section));
-            return REQUEST_OK;
         })
         .post(`/api/content`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string action, id, slot;
             if (contentAction(req.payload, action, id, slot) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"bad content action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/join: the outcome arrives as the
@@ -420,19 +406,18 @@ int main(string[] args)
                 link.requestContentAction(action, id);
 
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/moderation`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string action, userId;
             if (moderationAction(req.payload, action, userId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"bad moderation action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, like /api/join: a moderation reaches every
@@ -444,18 +429,17 @@ int main(string[] args)
                 link.requestModeration(action, userId);
 
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/group`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string action, groupId, value;
             if (groupAction(req.payload, action, groupId, value) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget: the outcome and the moved list reach every
@@ -466,36 +450,34 @@ int main(string[] args)
                 link.requestGroupAction(action, groupId, value);
 
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/groupadmin`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             GroupAdminRequest admin;
             if (groupAdminAction(req.payload, admin) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group admin action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget, on the same terms as /api/group.
             link.requestGroupAdmin(admin.action, admin.groupId, admin.userId, admin.roleId);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/groupadmin/page`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             // A POST only because the router takes no query string.
             GroupAdminRequest page;
             if (groupAdminPage(req.payload, page) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group admin page"}`);
-                return REQUEST_OK;
+                return;
             }
 
             if (page.fresh)
@@ -516,12 +498,11 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .post(`/api/promotions`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             PromotionRule[] rules;
             string error = promotionRules(req.payload, rules);
@@ -529,25 +510,24 @@ int main(string[] args)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     JSONValue([ "error": JSONValue(error) ]).toString());
-                return REQUEST_OK;
+                return;
             }
 
             // Fire and forget: the saved set reaches every browser in the
             // next snapshot, and a refusal as its error.
             link.requestSetPromotions(rules);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .post(`/api/upload`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string tag, data, note;
             if (uploadRequest(req.payload, tag, data, note) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad upload"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // The picture itself is only checked by vrcd-server, which is the
@@ -555,18 +535,17 @@ int main(string[] args)
             // stickers and emoji) and has to answer for them anyway.
             link.requestUpload(tag, data, note);
             req.replyJSON(HTTPStatus.ok, `{"requested":true}`);
-            return REQUEST_OK;
         })
         .get(`/api/user/:user_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *userId = "user_id" in req.params;
             if (userId is null || isUserId(*userId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad user id"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Not in the snapshot: a bio, links and a badge list per friend
@@ -596,18 +575,17 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .get(`/api/group/:group_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *groupId = "group_id" in req.params;
             if (groupId is null || isGroupId(*groupId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group id"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Same terms as /api/user: 202 while it comes down the link.
@@ -626,18 +604,17 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .get(`/api/world/:world_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *worldId = "world_id" in req.params;
             if (worldId is null || isWorldId(*worldId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad world id"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Same terms as /api/group: 202 while it comes down the link.
@@ -656,18 +633,17 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .get(`/api/announcement/:group_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *groupId = "group_id" in req.params;
             if (groupId is null || isGroupId(*groupId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad group id"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Same terms as /api/group, and `{}` when the group has none.
@@ -686,12 +662,11 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .post(`/api/debug`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             // Registered either way, and refused here rather than left out of
             // the router: a page that somehow asks in a normal build should be
@@ -699,14 +674,14 @@ int main(string[] args)
             if (debugTools == false)
             {
                 req.replyJSON(403, `{"error":"debugging tools are off"}`);
-                return REQUEST_OK;
+                return;
             }
 
             string action;
             if (debugAction(req.payload, action) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad debug action"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Not fire and forget, unlike the actions that travel down the
@@ -717,26 +692,25 @@ int main(string[] args)
             else if (link.addFakeNotification(action) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"unknown fake"}`);
-                return REQUEST_OK;
+                return;
             }
 
             req.replyJSON(HTTPStatus.ok, `{"ok":true}`);
-            return REQUEST_OK;
         })
         .get(`/api/badge`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             // A URL rather than an ID: badge art is the one picture in a
             // profile that is not a VRChat file, so there is no file to name.
             // It is checked here as well as on the other side, because this is
             // the side that decides whether to put it on the link at all.
-            string url = req.param("url");
+            string url = req.query("url");
             if (isBadgeImageURL(url) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad badge url"}`);
-                return REQUEST_OK;
+                return;
             }
 
             ImageLookup found = link.badgeImage(url);
@@ -747,7 +721,7 @@ int main(string[] args)
                 // and version do.
                 req.addHeader("Cache-Control", "private, max-age=86400, immutable");
                 req.reply(HTTPStatus.ok, HTTPReply.copyBuffer(found.data),
-                    toStringz(found.mimeType));
+                    found.mimeType);
                 break;
 
             case pending:
@@ -759,27 +733,26 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .get(`/api/image/:file_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             string *fileId = "file_id" in req.params;
             if (fileId is null || isFileId(*fileId) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad file id"}`);
-                return REQUEST_OK;
+                return;
             }
 
-            long fileVersion = imageNumber(req.param("v"), 1);
-            int size = cast(int)imageNumber(req.param("size"), 0);
+            long fileVersion = imageNumber(req.query("v"), 1);
+            int size = cast(int)imageNumber(req.query("size"), 0);
             if (fileVersion < 1 || isThumbnailSize(size) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest,
                     `{"error":"bad version or size"}`);
-                return REQUEST_OK;
+                return;
             }
 
             ImageLookup found = link.image(*fileId, fileVersion, size);
@@ -790,7 +763,7 @@ int main(string[] args)
                 // the browser can keep it for as long as it likes.
                 req.addHeader("Cache-Control", "private, max-age=86400, immutable");
                 req.reply(HTTPStatus.ok, HTTPReply.copyBuffer(found.data),
-                    toStringz(found.mimeType));
+                    found.mimeType);
                 break;
 
             case pending:
@@ -805,18 +778,17 @@ int main(string[] args)
                     JSONValue([ "error": JSONValue(found.error) ]).toString());
                 break;
             }
-            return REQUEST_OK;
         })
         .post(`/api/auth`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
-                return REQUEST_OK;
+                return;
 
             AuthAnswer answer;
             if (parseAuthAnswer(req.payload, answer) == false)
             {
                 req.replyJSON(HTTPStatus.badRequest, `{"error":"bad sign-in answer"}`);
-                return REQUEST_OK;
+                return;
             }
 
             // Not fire and forget, unlike the two above: there is no result
@@ -834,11 +806,10 @@ int main(string[] args)
             {
                 // 503, spelled as a number: ddhttpd's HTTPStatus stops at 413.
                 req.replyJSON(503, `{"error":"not connected to vrcd-server"}`);
-                return REQUEST_OK;
+                return;
             }
 
             req.replyJSON(HTTPStatus.ok, `{"sent":true}`);
-            return REQUEST_OK;
         })
         .websocket(`/ws/:ticket`, (WebSocketConnection conn)
         {
@@ -865,7 +836,7 @@ int main(string[] args)
 
     logInfo("Listening on http://%s:%u", listenAddr, listenPort);
 
-    // MHD serves from its own polling thread, so park the main thread.
+    // ddhttpd serves from its own event loop thread, so park the main thread.
     while (true)
         Thread.sleep(dur!"hours"(1));
 }
