@@ -2616,8 +2616,6 @@ private Node friendList(Link link, Signal!string chosen)
             items: &rows,
             key: (RosterRow r) => r.key,
             row: (RosterRow delegate() r) => rosterRow(link, r, chosen)))),
-        panel("footer")(label("Everyone on your friends list. Pick someone to mute, block or unfriend them.",
-            "muted", wrap: true)),
     );
 }
 
@@ -2662,9 +2660,6 @@ private Node moderatedList(Link link, Signal!string chosen, bool blocks)
                     && link.moderationsLoading.get == false),
         )),
         expanded(scroll()(list)),
-        panel("footer")(label(format("People you have %s. VRChat reports no changes to this list, so a %s made "
-            ~ "in-game shows up after REFRESH.", blocks ? "blocked" : "muted", blocks ? "block" : "mute"),
-            "muted", wrap: true)),
     );
 }
 
@@ -2759,8 +2754,6 @@ private Node groupList(Link link, Signal!string chosen)
                     && link.groupsLoading.get == false),
         )),
         expanded(scroll()(list)),
-        panel("footer")(label("Groups you are in. Pick one to represent it, choose who sees you in it, or leave it.",
-            "muted", wrap: true)),
     );
 }
 
@@ -3503,9 +3496,6 @@ private Node ruleList(Link link, Signal!string chosen)
                 enabled: () => link.canSaveRules() && link.rules.get.length < RULES_MAX),
         )),
         expanded(scroll()(list)),
-        panel("footer")(label("Events vrcd-server turns into notifications in the inbox. ON and OFF send at once, "
-            ~ "an edit waits for SAVE RULE. NOTIFY WHEN ONLINE on a friend adds them to Watched friends.",
-            "muted", wrap: true)),
     );
 }
 

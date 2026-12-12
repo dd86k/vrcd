@@ -244,24 +244,6 @@ var TOOL_SECTIONS = [
     { id: "rules",   label: "RULES" }
 ];
 
-/* What each section is, under its list. Both moderation lists say where they
-   come from: VRChat sends no events for them, so what is on screen is what was
-   true when it was last asked for. */
-var TOOL_HINTS = {
-    friends: "Everyone on your friends list, online or not. Pick someone to " +
-             "mute, block or unfriend them.",
-    muted: "People you have muted. VRChat reports no changes to this, so a " +
-           "mute made in-game shows up after a refresh.",
-    blocked: "People you have blocked. VRChat reports no changes to this, so " +
-             "a block made in-game shows up after a refresh.",
-    groups: "Groups you are in. Pick one to represent it, choose who sees " +
-            "you in it, or leave.",
-    rules: "Turns chosen events into notifications, processed server-side.",
-    debug: "Only here because this vrcd-web was started with --debug or " +
-           "VRCD_WEB_DEBUG. Nothing below touches VRChat: the rows are made " +
-           "here and answered here."
-};
-
 /* The tools on offer. DEBUG is in the list only when the snapshot carries a
    `debug` key, which it does only when the web server was started with the
    debugging tools on. Built per draw rather than being a constant, since that
@@ -2884,8 +2866,6 @@ function renderTools(body) {
     else if (info.id === "rules")  renderRules(body);
     else if (info.id === "groups") renderGroups(body);
     else                           renderModerated(body, info);
-
-    body.appendChild(el("div", "hint", TOOL_HINTS[info.id]));
 }
 
 /* One button per fake the server offers, drawn from the catalogue in the
