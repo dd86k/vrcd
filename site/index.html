@@ -324,11 +324,23 @@ for (const tab of document.querySelectorAll('.tabs [data-shot]')) {
 new IntersectionObserver(([e]) => document.querySelector('.totop').classList.toggle('on', e.isIntersecting === false))
   .observe(document.querySelector('.hero'));
 // Header bar: shade once scrolled, hide the brand while the hero title is below the bar.
+// Where view transitions exist, the hero logo and title morph into the brand.
 const bar = document.querySelector('.bar'), title = document.querySelector('.hero h1');
+const pinned = matchMedia('(min-width: 861px)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const morph = () => document.startViewTransition && pinned.matches && calm.matches === false;
+// The class only flips once the transition has its snapshot, so track the requested state apart from it.
+let vt = null, want = bar.classList.contains('hero-on');
 function onScroll() {
   bar.classList.toggle('scrolled', scrollY > 0);
-  bar.classList.toggle('hero-on', title.getBoundingClientRect().bottom > bar.offsetHeight);
+  const on = title.getBoundingClientRect().bottom > bar.offsetHeight;
+  if (on === want) return;
+  want = on;
+  const flip = () => bar.classList.toggle('hero-on', on);
+  if (morph() === false) return flip();
+  vt?.skipTransition();
+  vt = document.startViewTransition(flip);
 }
+if (document.startViewTransition) document.documentElement.classList.add('vt');
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 </script>

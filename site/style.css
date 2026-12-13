@@ -31,6 +31,16 @@ main > section { scroll-margin-top: 4.5rem; }
 .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 700;
     transition: opacity .25s, transform .25s, visibility .25s; }
 .bar.hero-on .brand { opacity: 0; transform: translateY(.75rem); visibility: hidden; }
+/* With view transitions the hero logo and title morph into the brand instead. Only the visible side of
+   the handoff carries the names, and the root is left out so the page keeps scrolling live under it. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: .3s; }
+.vt .brand { transition: none; }
+.bar.hero-on + .hero-body .hero-logo { view-transition-name: vt-logo; }
+.bar.hero-on + .hero-body h1 { view-transition-name: vt-name; }
+.bar:not(.hero-on) .brand img { view-transition-name: vt-logo; }
+.bar:not(.hero-on) .brand span { view-transition-name: vt-name; }
 .links { display: flex; gap: 1.5rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
 .links a { color: var(--muted); text-decoration: underline 1px var(--edge); text-underline-offset: .3em;
     transition: color .15s, text-decoration-color .15s; }
@@ -42,7 +52,7 @@ main > section { scroll-margin-top: 4.5rem; }
 .hero-body { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: center;
     padding-block: 3rem 5rem; }
 .hero-logo { width: 72px; height: 72px; margin-bottom: 1rem; }
-h1 { font-size: clamp(3rem, 7vw, 4.75rem); line-height: 1; margin: 0; letter-spacing: -.04em; }
+h1 { width: fit-content; font-size: clamp(3rem, 7vw, 4.75rem); line-height: 1; margin: 0; letter-spacing: -.04em; }
 .tagline { font-size: 1.35rem; font-weight: 600; margin: .5rem 0 1rem; }
 .lede { color: var(--muted); font-size: 1.05rem; max-width: 38rem; }
 .cta { display: flex; gap: .75rem; flex-wrap: wrap; margin-block: 1.75rem 1.25rem; }
