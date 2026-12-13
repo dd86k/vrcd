@@ -314,6 +314,10 @@ for (const tab of document.querySelectorAll('.tabs [data-shot]')) {
     for (const f of document.querySelectorAll('.shots figure'))
       f.classList.toggle('on', f.dataset.shot === tab.dataset.shot);
   });
+  // Fetch the tab's screenshot on hover or focus so it is there by the click.
+  const img = document.querySelector(`.shots figure[data-shot="${tab.dataset.shot}"] img`);
+  for (const ev of ['pointerenter', 'focus'])
+    tab.addEventListener(ev, () => { img.loading = 'eager'; }, { once: true });
 }
 
 // Back to top: show once the hero has scrolled away.
