@@ -332,7 +332,8 @@ private Node navButton(Signal!size_t page, Page p, string title, Icon icon, Comp
                 pill.markNeedsLayout();
             }
         });
-        top = stack()(pad(x: 22)(glyph), aligned(x: CrossAlign.end)(pill));
+        // Badge in a side slot, out of the glyph's width, so the glyph centers like the others.
+        top = row(cross: CrossAlign.start)(spacer(), glyph, expanded(row()(pill)));
     }
     Node face = column(gap: 6, cross: CrossAlign.center)(top, caption);
     effect(() { face.setChildren(captioned.get ? [top, caption] : [top]); });
