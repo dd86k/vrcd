@@ -16,6 +16,7 @@ import ddlogger;
 import ddcurl;
 
 import server.api;
+import server.autoclaim;
 import server.authdelegate;
 import server.config;
 import server.content;
@@ -328,6 +329,16 @@ void cmdRun(ref Config config)
         vrcApiMutex, config.imageCachePath, config.imageCacheMaxMB * 1024 * 1024);
     contentService.setSelfUserId(authState.userId);
 
+    // Claims bundles in the background, off the WebSocket and re-seed threads.
+    AutoClaimer autoClaimer;
+    if (config.autoClaim)
+    {
+        autoClaimer = new AutoClaimer(contentService, rateLimiter, store);
+        autoClaimer.start();
+    }
+    else
+        logInfo("Auto-claim disabled");
+
     FriendsTracker tracker = apiServer.getFriendsTracker();
     tracker.setWorldCache(worldCache);
     tracker.setInstanceCache(instanceCache);
@@ -369,6 +380,9 @@ void cmdRun(ref Config config)
     // periodic tick or when requested via requestReseed().
     apiServer.setReseedCallback({
         doReseed(client, rateLimiter, vrcApiMutex, worldCache, instanceCache, tracker, reauth);
+        // Catches bundles whose event was lost in a WebSocket gap.
+        if (autoClaimer)
+            autoClaimer.request();
     });
 
     // Flag used to ignore the very first WebSocket connect event, since
@@ -393,6 +407,8 @@ void cmdRun(ref Config config)
     VRCWebSocket vrcws = new VRCWebSocket(authState.authToken,
     (VRCEvent event)
     {
+        if (autoClaimer && isBundleArrival(event))
+            autoClaimer.request();
         ingestEvent(event, apiServer, store, worldCache, dropaPortal);
     });
     vrcws.setReconnectBackoff(config.reconnectInterval, config.reconnectMax);
@@ -468,6 +484,10 @@ void cmdRun(ref Config config)
         if (apiServer.seedNotifications(notifError) == false)
             logWarn("Notification seed failed (retried on re-seed): %s", notifError);
     }
+
+    // Bundles that arrived while the server was down send no event.
+    if (autoClaimer)
+        autoClaimer.request();
 
     vrcws.start();
 
@@ -1128,6 +1148,10 @@ int main(string[] args)
             config.tlsOnly = true;
             cliSet |= Config.SET_TLS_ONLY;
         },
+        "no-auto-claim", "Do not claim inventory bundles (drops, gifts) as they arrive", () {
+            config.autoClaim = false;
+            cliSet |= Config.SET_AUTO_CLAIM;
+        },
         "import-vrcx", "Import a VRCX database's friend history once signed in", (string _, string val) {
             config.importVRCXPath = val;
         },
@@ -1183,6 +1207,7 @@ int main(string[] args)
         printline("Log file", config.logFilePath.length > 0 ? config.logFilePath : "(not set)");
         printline("Verbose", config.verbose ? "true" : "false");
         printline("Prune retain", config.pruneRetain.length > 0 ? config.pruneRetain : "(disabled)");
+        printline("Auto-claim", config.autoClaim ? "true" : "false");
         return 0;
     }
 

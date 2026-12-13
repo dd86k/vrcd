@@ -97,6 +97,8 @@ struct Config
     string imageCachePath;
     /// Image cache size cap in MiB. Oldest entries are evicted past this.
     long imageCacheMaxMB = 256;
+    /// Claim inventory bundles (drops, gifts) as they arrive.
+    bool autoClaim = true;
 
     /// Bitmask constants for tracking which fields were set by CLI.
     enum : uint
@@ -116,6 +118,7 @@ struct Config
         SET_TLS_PORT   = 1 << 12,
         SET_TLS_ONLY   = 1 << 13,
         SET_TOTP       = 1 << 14,
+        SET_AUTO_CLAIM = 1 << 15,
     }
 
     /// Resolve default paths based on platform.
@@ -293,6 +296,10 @@ struct Config
                 case "tls_only":
                     if ((cliSet & SET_TLS_ONLY) == 0)
                         tlsOnly = (val == "true" || val == "1");
+                    break;
+                case "auto_claim":
+                    if ((cliSet & SET_AUTO_CLAIM) == 0)
+                        autoClaim = (val == "true" || val == "1");
                     break;
                 default:
                     break;

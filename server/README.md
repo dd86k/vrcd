@@ -102,6 +102,10 @@ secret = changeme
 # Unset by default — events are kept forever.
 # prune_retain = 3 months
 
+# Claim inventory bundles (drops, gifts) as they arrive. A bundle whose
+# claim failed is never claimed automatically again. Same as --no-auto-claim.
+# auto_claim = false
+
 # TLS: both tls_cert and tls_key must be set together to enable encryption.
 # Requires OpenSSL 3.x shared libraries at runtime (libssl, libcrypto).
 # tls_cert = /srv/vrcd/server.crt
