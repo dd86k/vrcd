@@ -1,0 +1,180 @@
+/* vrcd project page: dark like the app, logo red for accent. */
+
+:root {
+    --accent: #d62b25; --accent-ink: #fff; --accent-text: #f06a64;
+    --bg: #16161c; --panel: #1f1f28; --line: #2c2c38; --edge: #4a4a5a;
+    --text: #e6e6ea; --soft: #c4c4cc; --muted: #9d9dad;
+    --mono: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+    color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; line-height: 1.6; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+img { max-width: 100%; height: auto; display: block; }
+pre { overflow-x: auto; margin: 0; }
+a { color: inherit; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+
+.wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
+
+/* Nav */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding-block: 1.25rem; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 700; }
+.links { display: flex; gap: 1.5rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.links a { color: var(--muted); text-decoration: underline 1px var(--edge); text-underline-offset: .3em;
+    transition: color .15s, text-decoration-color .15s; }
+.links a:hover { color: var(--text); text-decoration-color: var(--accent); }
+
+/* Hero */
+.hero { border-bottom: 1px solid var(--line);
+    background: radial-gradient(60rem 30rem at 75% 10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
+.hero-body { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: center;
+    padding-block: 3rem 5rem; }
+.hero-logo { width: 72px; height: 72px; margin-bottom: 1rem; }
+h1 { font-size: clamp(3rem, 7vw, 4.75rem); line-height: 1; margin: 0; letter-spacing: -.04em; }
+.tagline { font-size: 1.35rem; font-weight: 600; margin: .5rem 0 1rem; }
+.lede { color: var(--muted); font-size: 1.05rem; max-width: 38rem; }
+.cta { display: flex; gap: .75rem; flex-wrap: wrap; margin-block: 1.75rem 1.25rem; }
+.meta { display: flex; gap: 1.25rem; flex-wrap: wrap; margin: 0; color: var(--muted);
+    font: .8rem var(--mono); }
+.meta span + span::before { content: "/"; margin-right: 1.25rem; color: var(--muted); }
+.hero-shot { margin: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden;
+    box-shadow: 0 30px 80px -20px #000c; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem;
+    padding: 0 1.5rem; text-decoration: none; font-weight: 700; border-radius: 3px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    transition: background .15s, border-color .15s; }
+.btn:hover { border-color: var(--edge); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
+
+/* Sections */
+main > section { padding-block: 4.5rem; }
+main > section + section { border-top: 1px solid var(--line); }
+h2 { font-size: 2rem; margin: 0 0 2rem; letter-spacing: -.02em; }
+.kicker { font: 600 .9rem var(--mono); color: var(--accent-text); vertical-align: middle; margin-right: .5rem; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; align-items: center; }
+.prose { color: var(--soft); font-size: 1.05rem; }
+.prose p:first-child { margin-top: 0; }
+.prose p:last-child { margin-bottom: 0; }
+.prose b { color: var(--text); }
+.prose em { color: var(--text); font-style: normal; text-decoration: underline;
+    text-decoration-color: var(--accent); text-underline-offset: .2em; }
+#pieces .split { align-items: start; }
+
+/* Setups: machines drawn as dashed outlines holding the programs on them.
+   Hosts share rows (subgrid) so a wire runs straight from chip to chip. */
+.setups { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 1.25rem; margin-top: 3rem; }
+.setup { margin: 0; display: flex; flex-direction: column; gap: 1rem; --pad: .6rem; --hgap: 1.25rem;
+    --chip: 2rem; }
+.hosts { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto);
+    gap: .35rem var(--hgap); align-content: start; }
+.host { display: grid; grid-row: span 3; grid-template-rows: subgrid; padding: var(--pad);
+    border: 1px dashed var(--edge); border-radius: 3px; }
+.hn { font: .7rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.pc { position: relative; display: flex; align-items: center; gap: .45rem; height: var(--chip); padding: 0 .6rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 2px; font: .85rem var(--mono); }
+.pc::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--edge); }
+.pc.core::before { background: var(--accent); }
+.pc.lo { grid-row: 3; }
+/* Wire to the chip level with this one in the previous host, or the next one. */
+.pc.wire::after { content: ""; position: absolute; right: 100%; top: 50%;
+    width: calc(2 * var(--pad) + var(--hgap) + 3px); border-top: 1px solid var(--edge); }
+.pc.wire.next::after { right: auto; left: 100%; }
+.setup figcaption { color: var(--muted); font-size: .95rem; }
+.setup figcaption b { display: block; color: var(--text); }
+
+/* Tour */
+.tabs { display: flex; flex-wrap: wrap; margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.tabs button { display: inline-flex; align-items: center; gap: .5rem; min-height: 3rem; padding: 0 1.1rem;
+    margin-bottom: -1px; font: 700 .9rem/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em;
+    cursor: pointer; background: none; color: var(--muted); border: 1px solid transparent;
+    border-bottom-color: var(--line); }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); background: var(--panel);
+    border-color: var(--line); border-bottom-color: var(--panel); }
+.tabs button[aria-selected="true"] .ico { color: var(--accent-text); }
+.shots figure { display: none; margin: 0; }
+.shots figure.on { display: block; }
+.shots img { border: 1px solid var(--line); border-radius: 4px; }
+.shots figcaption { margin-top: .9rem; color: var(--muted); }
+
+.ico { width: 1.25em; height: 1.25em; flex: none; }
+
+/* Architecture graph */
+.graph { width: 100%; height: auto; max-width: 520px; justify-self: center; overflow: visible; }
+.graph text { font-family: inherit; text-anchor: middle; }
+.graph .edges path { fill: none; stroke: var(--edge); stroke-width: 1.5; marker-end: url(#arr); }
+.graph marker path { fill: var(--edge); }
+.graph .edges path.file, .graph .legend .file { stroke-dasharray: 2 4; }
+.graph .flows path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round;
+    stroke-dasharray: 0 16; animation: flow 1.4s linear infinite; }
+.graph .elabel { font: 11px var(--mono); fill: var(--muted); text-anchor: start; }
+.graph .elabel[text-anchor="middle"] { text-anchor: middle; }
+.graph .node rect { fill: var(--panel); stroke: var(--line); }
+.graph .node.ext rect { fill: none; stroke: var(--edge); }
+.graph .node.core rect { fill: #262631; stroke: var(--edge); }
+.graph .node.core circle { fill: var(--accent); }
+.graph .node.leaf rect { fill: none; stroke: var(--edge); stroke-dasharray: 3 3; }
+.graph .nt { font-size: 15px; font-weight: 700; fill: var(--text); }
+.graph .lt { font-size: 13px; font-weight: 600; fill: var(--soft); }
+.graph .ns { font: 11px var(--mono); fill: var(--muted); }
+.graph .legend path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.graph .legend .net { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 8; }
+.graph .legend text { font: 11px var(--mono); fill: var(--muted); text-anchor: start; }
+.graph .db path, .graph .db ellipse { fill: var(--panel); stroke: var(--edge); stroke-width: 1.2; }
+@keyframes flow { to { stroke-dashoffset: -16; } }
+@media (prefers-reduced-motion: reduce) {
+    .graph .flows path { animation: none; }
+    html { scroll-behavior: auto; }
+}
+
+/* Code */
+.code { background: #101015; border: 1px solid var(--line); border-radius: 4px; padding: 1.5rem;
+    font: .9rem/1.5 var(--mono); color: var(--soft); }
+.code .k { color: #e88a86; }
+.code .s { color: #8fd1a6; }
+.code .n { color: #e8b76a; }
+.code .c { color: var(--muted); }
+
+/* Community */
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2rem 2.25rem; }
+.banner h2 { margin: 0; }
+.banner p { margin: .25rem 0 0; color: var(--soft); }
+.banner code { color: var(--text); font-family: var(--mono); }
+
+/* Back to top, shown once the hero is out of view. */
+.totop { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 9; display: grid; place-items: center;
+    width: 3rem; height: 3rem; border-radius: 3px; background: var(--panel); border: 1px solid var(--edge);
+    color: var(--text); text-decoration: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.totop.on { opacity: 1; visibility: visible; }
+.totop:hover { border-color: var(--muted); }
+.totop svg { width: 1.25rem; height: 1.25rem; }
+
+.foot { padding-block: 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+.foot p { margin: 0 0 .75rem; max-width: 70ch; }
+
+@media (max-width: 860px) {
+    .hero-body, .split, .setups { grid-template-columns: 1fr; }
+    .hero-body { padding-block: 1.5rem 3rem; }
+    .links { gap: 1rem; }
+    main > section { padding-block: 3rem; }
+    .setup { --vgap: .75rem; }
+    .hosts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--vgap); }
+    .host { grid-template-rows: none; grid-template-columns: auto auto; gap: .35rem 1rem; align-items: start; }
+    .hn { grid-area: 1 / 2; }
+    .pc, .pc.lo { grid-column: 1; grid-row: auto; }
+    .pc.wire::after { right: auto; left: 1.5rem; top: auto; bottom: 100%; width: 0;
+        height: calc(2 * var(--pad) + var(--vgap) + 3px); border-top: 0; border-left: 1px solid var(--edge); }
+    /* Next host is below, so bend past its first chip into the second. */
+    .pc.wire.next::after { left: auto; right: 100%; top: 50%; bottom: auto; width: calc(var(--pad) / 2);
+        height: calc(2 * var(--chip) + 2 * var(--pad) + var(--vgap) + .35rem + 2px);
+        border: 1px solid var(--edge); border-right: 0; }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .tabs button { flex: none; }
+}

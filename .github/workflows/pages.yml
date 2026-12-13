@@ -1,0 +1,45 @@
+name: Pages
+
+on:
+  push:
+    branches: [meow]
+    paths:
+      - 'site/**'
+      - 'res/**'
+      - 'packaging/flatpak/screenshots/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The page reaches assets with ../ so it previews from a checkout. Copy them
+      # under the site root with the same layout and drop the ../ to match.
+      - name: Assemble site
+        run: |
+          mkdir -p _site/packaging/flatpak
+          cp -r site/. _site/
+          cp -r res _site/
+          cp -r packaging/flatpak/screenshots _site/packaging/flatpak/
+          sed -i 's#"\.\./#"#g' _site/index.html
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

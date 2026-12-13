@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vrcd: a little companion suite for VRChat</title>
+<meta name="description" content="Track friend activity, tag VRChat photos with who was there, and get notifications in VR or on the desktop.">
+<meta name="theme-color" content="#16161c">
+<link rel="icon" href="../res/vrcd-logo-32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <nav class="top wrap">
+    <a class="brand" href="#"><img src="../res/vrcd-logo-32.png" alt="" width="32" height="32"><span>vrcd</span></a>
+    <ul class="links">
+      <li><a href="#pieces">Architecture</a></li>
+      <li><a href="#tour">Tour</a></li>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#build">Build</a></li>
+      <li><a href="https://github.com/dd86k/vrcd">Source</a></li>
+    </ul>
+  </nav>
+
+  <div class="hero-body wrap">
+    <div class="hero-text">
+      <img class="hero-logo" src="../res/vrcd-logo.png" alt="vrcd logo, a red speech bubble with a D" width="128" height="128">
+      <h1>vrcd</h1>
+      <p class="tagline">A little companion suite for VRChat.</p>
+      <p class="lede">Know who is online and where. Tag your photos with the world and
+      the people in it. Get notifications in VR, on the desktop, or on your phone.
+      Only the server needs to connect to the VRChat servers.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/dd86k/vrcd/releases">Download</a>
+        <a class="btn" href="#build">Build from source</a>
+      </div>
+      <p class="meta"><span>v0.6.0</span><span>Windows &amp; Linux</span><span>BSD-3-Clause-Clear</span></p>
+    </div>
+    <figure class="hero-shot">
+      <img src="../packaging/flatpak/screenshots/2-online.png" alt="Online page: friends grouped by instance with status dots" width="1100" height="700">
+    </figure>
+  </div>
+</header>
+
+<main>
+
+<section id="pieces" class="wrap">
+  <h2><span class="kicker">01</span> Flexible architecture</h2>
+  <div class="split">
+    <div class="prose">
+      <p>vrcd is three small programs. The <b>server</b> is the only one that talks to
+      VRChat. It holds the session and keeps a record of what happened.</p>
+    </div>
+    <div class="prose">
+      <p>The other two are front-ends. The <b>client</b> is a desktop and VR window
+      that also reads the game log, so it is the one that tags your photos. The
+      <b>web</b> front-end puts most of the same screens in any browser.</p>
+    </div>
+  </div>
+
+  <div class="setups">
+    <figure class="setup">
+      <div class="hosts">
+        <div class="host"><span class="hn">Desktop PC</span><span class="pc core">server</span><span class="pc">client</span></div>
+      </div>
+      <figcaption><b>One PC</b> Client uses embedded server.</figcaption>
+    </figure>
+    <figure class="setup">
+      <div class="hosts">
+        <div class="host"><span class="hn">Desktop PC</span><span class="pc">client</span></div>
+        <div class="host"><span class="hn">Home server</span><span class="pc core wire">server</span><span class="pc">web</span></div>
+        <div class="host"><span class="hn">Phone</span><span class="pc wire lo">browser</span></div>
+      </div>
+      <figcaption><b>Full setup</b> The server stays connected and clients let you catch up.</figcaption>
+    </figure>
+    <figure class="setup">
+      <div class="hosts">
+        <div class="host"><span class="hn">Laptop</span><span class="pc wire next lo">browser</span></div>
+        <div class="host"><span class="hn">VPS</span><span class="pc core">server</span><span class="pc">web</span></div>
+        <div class="host"><span class="hn">Phone</span><span class="pc wire lo">browser</span></div>
+      </div>
+      <figcaption><b>No client at all</b> Inbox, friends, and rules from a
+      browser, signed in from the browser too.</figcaption>
+    </figure>
+  </div>
+</section>
+
+
+<section id="tour" class="wrap">
+  <h2><span class="kicker">02</span> Desktop client tour</h2>
+  <div class="tour">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-shot="feed"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="6" r="1.7" fill="currentColor"/><circle cx="4.5" cy="12" r="1.7" fill="currentColor"/><circle cx="4.5" cy="18" r="1.7" fill="currentColor"/><path d="M9.5 6H20.5M9.5 12H20.5M9.5 18H20.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Feed</button>
+      <button role="tab" data-shot="online"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 4.6a3.6 3.6 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 14.6a6.5 6.5 0 0 1 3.5 5.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Online</button>
+      <button role="tab" data-shot="inbox"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5L6 5H18L21 13.5V19H3Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 13.5H8L9.5 16.5H14.5L16 13.5H21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Inbox</button>
+      <button role="tab" data-shot="profile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="3.3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6.4 19.2a6.2 6.2 0 0 1 11.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Profile</button>
+      <button role="tab" data-shot="stuff"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L20.5 7.5V16.5L12 21L3.5 16.5V7.5Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 7.5L12 12L20.5 7.5M12 12V21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Stuff</button>
+      <button role="tab" data-shot="tools"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><mask id="ico-jaw"><rect width="24" height="24" fill="#fff"/><rect x="-1.9" y="-8" width="3.8" height="8.6" fill="#000000" transform="translate(15.5 8.5) rotate(45)"/></mask><g mask="url(#ico-jaw)" fill="currentColor"><circle cx="15.5" cy="8.5" r="5.6"/><path d="M15.5 8.5L4.5 19.5" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></g></svg>Tools</button>
+    </div>
+    <div class="shots">
+      <figure data-shot="feed" class="on">
+        <img src="../packaging/flatpak/screenshots/1-main.png" alt="Feed with date, event type, user, and detail columns" loading="lazy" width="1100" height="700">
+        <figcaption>Every meaningful event: who came online, who moved, who changed avatar.</figcaption>
+      </figure>
+      <figure data-shot="online">
+        <img src="../packaging/flatpak/screenshots/2-online.png" alt="Friends grouped by instance" loading="lazy" width="1100" height="700">
+        <figcaption>Online friends, grouped by the instance they are in.</figcaption>
+      </figure>
+      <figure data-shot="inbox">
+        <img src="../packaging/flatpak/screenshots/3-inbox.png" alt="Inbox with a friend request, an invite, and a group invite" loading="lazy" width="1100" height="700">
+        <figcaption>Every notification type, answered from any screen.</figcaption>
+      </figure>
+      <figure data-shot="profile">
+        <img src="../packaging/flatpak/screenshots/7-user.png" alt="Friend profile with bio, links, and languages" loading="lazy" width="1100" height="700">
+        <figcaption>Profiles for friends and strangers alike.</figcaption>
+      </figure>
+      <figure data-shot="stuff">
+        <img src="../packaging/flatpak/screenshots/4-stuff.png" alt="Gallery section of the user content page" loading="lazy" width="1100" height="700">
+        <figcaption>Gallery, icons, stickers, emoji, prints, and inventory.</figcaption>
+      </figure>
+      <figure data-shot="tools">
+        <img src="../packaging/flatpak/screenshots/5-tools.png" alt="Friend, mute, block, and group lists" loading="lazy" width="1100" height="700">
+        <figcaption>Friends, mutes, blocks, groups, and notification rules.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="wrap">
+  <h2><span class="kicker">03</span> How it works</h2>
+  <div class="split">
+    <div class="prose">
+      <p>The server stays connected to VRChat, and any number of front-ends can
+      connect to it at once.</p>
+      <p>The server keeps the <em>intent</em> of events. A friend swapping
+      avatars shows up as an avatar change, not as a vague profile update.</p>
+      <p>Close the client for a week, open it again, and it catches up on
+      everything that happened in between.</p>
+    </div>
+<svg class="graph" viewBox="0 0 520 560" role="img" aria-labelledby="graph-t">
+  <title id="graph-t">VRChat connects to vrcd-server, which stores events in SQLite and feeds vrcd-client and vrcd-web. The client reads the game log and writes photos as files, and sends alerts to the VR overlay over UDP or WebSocket. The web front-end serves browsers over HTTP and WebSocket.</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1 L9 5 L0 9 z"/>
+    </marker>
+  </defs>
+
+  <g class="edges">
+    <path d="M260 68 V148"/>
+    <path class="file" d="M370 182 H398"/>
+    <path d="M220 214 C220 262 135 262 135 308"/>
+    <path d="M300 214 C300 262 385 262 385 308"/>
+    <path class="file" d="M48 448 C48 410 80 412 80 376"/>
+    <path class="file" d="M135 374 C135 412 152 410 152 448"/>
+    <path d="M190 374 C190 412 256 410 256 448"/>
+    <path d="M385 374 V448"/>
+  </g>
+  <g class="flows" aria-hidden="true">
+    <path d="M260 68 V148"/>
+    <path d="M220 214 C220 262 135 262 135 308"/>
+    <path d="M300 214 C300 262 385 262 385 308"/>
+    <path d="M190 374 C190 412 256 410 256 448"/>
+    <path d="M385 374 V448"/>
+  </g>
+
+  <text class="elabel" x="272" y="112">HTTPS + WebSocket</text>
+  <text class="elabel" x="260" y="268" text-anchor="middle">JSON-L over TCP/TLS</text>
+  <text class="elabel" x="395" y="415">HTTP + WebSocket</text>
+
+  <g class="node ext">
+    <rect x="170" y="8" width="180" height="60" rx="3"/>
+    <text class="nt" x="260" y="34">VRChat</text>
+    <text class="ns" x="260" y="53">api · pipeline</text>
+  </g>
+  <g class="node core">
+    <rect x="150" y="150" width="220" height="64" rx="3"/>
+    <circle cx="172" cy="182" r="4"/>
+    <text class="nt" x="262" y="178">vrcd-server</text>
+    <text class="ns" x="262" y="199">events · inbox · cache</text>
+  </g>
+  <g class="db">
+    <path d="M400 164 V200 A40 8 0 0 0 480 200 V164"/>
+    <ellipse cx="440" cy="164" rx="40" ry="8"/>
+    <text class="ns" x="440" y="192">SQLite</text>
+  </g>
+  <g class="node">
+    <rect x="40" y="310" width="190" height="64" rx="3"/>
+    <text class="nt" x="135" y="338">vrcd-client</text>
+    <text class="ns" x="135" y="359">desktop · VR</text>
+  </g>
+  <g class="node">
+    <rect x="290" y="310" width="190" height="64" rx="3"/>
+    <text class="nt" x="385" y="338">vrcd-web</text>
+    <text class="ns" x="385" y="359">HTTP · installable</text>
+  </g>
+
+  <g class="node leaf">
+    <rect x="0" y="450" width="96" height="52" rx="3"/>
+    <text class="lt" x="48" y="472">game log</text>
+    <text class="ns" x="48" y="490">reads</text>
+  </g>
+  <g class="node leaf">
+    <rect x="104" y="450" width="96" height="52" rx="3"/>
+    <text class="lt" x="152" y="472">photos</text>
+    <text class="ns" x="152" y="490">writes PNG</text>
+  </g>
+  <g class="node leaf">
+    <rect x="208" y="450" width="96" height="52" rx="3"/>
+    <text class="lt" x="256" y="472">VR overlay</text>
+    <text class="ns" x="256" y="490">UDP · WS</text>
+  </g>
+  <g class="node leaf">
+    <rect x="325" y="450" width="120" height="52" rx="3"/>
+    <text class="lt" x="385" y="472">browsers</text>
+    <text class="ns" x="385" y="490">phone · desktop</text>
+  </g>
+
+  <g class="legend">
+    <path class="net" d="M0 540 H28"/><text x="38" y="544">network</text>
+    <path class="file" d="M120 540 H148"/><text x="158" y="544">file access</text>
+  </g>
+</svg>
+
+  </div>
+</section>
+
+<section id="photos" class="wrap">
+  <h2><span class="kicker">04</span> Photo metadata</h2>
+  <div class="split">
+    <div class="prose">
+      <p>Take a picture in VRChat and the client writes where you were and who was
+      with you straight into the PNG. Compatible with VRCX.</p>
+      <p>It also reads VRChat's own XMP metadata and the formats left by older
+      tools, so your back catalogue is not lost.</p>
+    </div>
+<pre class="code"><code>{
+  <span class="k">"application"</span>: <span class="s">"vrcd"</span>,
+  <span class="k">"version"</span>: <span class="n">1</span>,
+  <span class="k">"author"</span>: { <span class="k">"displayName"</span>: <span class="s">"Mock Self"</span> },
+  <span class="k">"world"</span>: {
+    <span class="k">"name"</span>: <span class="s">"Quiet Harbor"</span>,
+    <span class="k">"instanceId"</span>: <span class="s">"wrld_…:12345~region(us)"</span>
+  },
+  <span class="k">"players"</span>: [
+    { <span class="k">"displayName"</span>: <span class="s">"Aster"</span> },
+    { <span class="k">"displayName"</span>: <span class="s">"Bramble"</span> }
+  ]
+}</code></pre>
+  </div>
+</section>
+
+<section id="build" class="wrap">
+  <h2><span class="kicker">05</span> Get it running</h2>
+  <div class="split">
+    <div class="prose">
+      <p>Supports Windows and Linux (working "Show in VRChat" button in both!).</p>
+      <p>Prebuilt zips for Windows, plus AppImage and .deb packages for Linux, are on
+      the releases page. The Windows client zip carries a server too, for when
+      you only have the one machine.</p>
+      <h3>Building from source</h3>
+      <p>Building needs a D compiler with front-end 2.104 or newer
+      (DMD, LDC, or GDC 14). The client wants SDL3, FreeType, and HarfBuzz. The
+      server wants SQLite and libcurl 8.11 or newer.</p>
+      <p>Start the server, then a client. The first front-end to connect is asked
+      to sign in to VRChat, and that's it!</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/dd86k/vrcd/releases">Download</a>
+      </div>
+    </div>
+<pre class="code"><code><span class="c"># fetch dependencies</span>
+dub upgrade -s
+
+<span class="c"># the always-on part</span>
+dub build :server
+
+<span class="c"># the desktop and VR part</span>
+dub build :client
+
+<span class="c"># the browser part</span>
+dub build :web</code></pre>
+  </div>
+</section>
+
+<section id="community" class="wrap">
+  <div class="banner">
+    <div>
+      <h2>Come say hi</h2>
+      <p>Join the vrcd group in VRChat: <code>VRCD.7796</code></p>
+    </div>
+    <a class="btn primary" href="https://vrc.group/VRCD.7796">Open group</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>vrcd is not affiliated with VRChat. It does not modify the game, it only uses
+    the VRChat API. You are still responsible for following VRChat's Terms of Service.
+    VRChat is a copyrighted work of VRChat Inc.</p>
+    <p>Made with D by dd86k. Licensed BSD-3-Clause-Clear.</p>
+  </div>
+</footer>
+
+<a class="totop" href="#" aria-label="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+
+<script>
+// Tour tabs: show the screenshot matching the pressed tab.
+for (const tab of document.querySelectorAll('.tabs [data-shot]')) {
+  tab.addEventListener('click', () => {
+    for (const t of document.querySelectorAll('.tabs [data-shot]'))
+      t.setAttribute('aria-selected', t === tab);
+    for (const f of document.querySelectorAll('.shots figure'))
+      f.classList.toggle('on', f.dataset.shot === tab.dataset.shot);
+  });
+}
+
+// Back to top: show once the hero has scrolled away.
+new IntersectionObserver(([e]) => document.querySelector('.totop').classList.toggle('on', e.isIntersecting === false))
+  .observe(document.querySelector('.hero'));
+</script>
+</body>
+</html>
