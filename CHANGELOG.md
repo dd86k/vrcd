@@ -8,6 +8,24 @@ Rules:
 - Better to keep entries closest to the actual intent: "Server supports standard I/O"
   is clearer than "Client can start server" (37b843ed1d2d4bca6011a69dcb5e64fa581cf235).
 
+## Unreleased
+
+### Client
+
+- `-c static` also links FreeType and HarfBuzz in on Linux.
+- Removes the hints under the TOOLS lists.
+
+### Server
+
+- Claims inventory bundles (drops, gifts) as they arrive. A bundle whose claim
+  failed is not tried again. `--no-auto-claim` or `auto_claim = false` turns it
+  off.
+
+### Web
+
+- No longer needs libmicrohttpd.
+- Removes the hints under the TOOLS lists.
+
 ## v0.6.0
 
 New client front-end on dentrite, profile editing in the client, group admin
