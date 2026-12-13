@@ -19,10 +19,18 @@ a { color: inherit; }
 
 .wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
 
-/* Nav */
+/* Nav: fixed bar. Its brand hides while the hero title is in view and slides in as the title scrolls under. */
+.bar { position: fixed; inset: 0 0 auto; z-index: 10; border-bottom: 1px solid transparent;
+    transition: background .2s, border-color .2s; }
+.bar.scrolled { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
+    border-bottom-color: var(--line); }
+.hero { padding-top: 4.5rem; }
+main > section { scroll-margin-top: 4.5rem; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
     padding-block: 1.25rem; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 700;
+    transition: opacity .25s, transform .25s, visibility .25s; }
+.bar.hero-on .brand { opacity: 0; transform: translateY(.75rem); visibility: hidden; }
 .links { display: flex; gap: 1.5rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
 .links a { color: var(--muted); text-decoration: underline 1px var(--edge); text-underline-offset: .3em;
     transition: color .15s, text-decoration-color .15s; }
@@ -131,6 +139,7 @@ h2 { font-size: 2rem; margin: 0 0 2rem; letter-spacing: -.02em; }
 @media (prefers-reduced-motion: reduce) {
     .graph .flows path { animation: none; }
     html { scroll-behavior: auto; }
+    .brand { transition: none; }
 }
 
 /* Code */
@@ -161,6 +170,11 @@ h2 { font-size: 2rem; margin: 0 0 2rem; letter-spacing: -.02em; }
 
 @media (max-width: 860px) {
     .hero-body, .split, .setups { grid-template-columns: 1fr; }
+    .bar { position: static; }
+    .hero { padding-top: 0; }
+    main > section { scroll-margin-top: 0; }
+    .bar.scrolled { background: none; backdrop-filter: none; border-bottom-color: transparent; }
+    .bar.hero-on .brand { opacity: 1; transform: none; visibility: visible; }
     .hero-body { padding-block: 1.5rem 3rem; }
     .links { gap: 1rem; }
     main > section { padding-block: 3rem; }

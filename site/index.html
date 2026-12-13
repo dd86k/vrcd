@@ -12,7 +12,7 @@
 <body>
 
 <header class="hero">
-  <nav class="top wrap">
+  <nav class="bar hero-on"><div class="top wrap">
     <a class="brand" href="#"><img src="../res/vrcd-logo-32.png" alt="" width="32" height="32"><span>vrcd</span></a>
     <ul class="links">
       <li><a href="#pieces">Architecture</a></li>
@@ -21,7 +21,7 @@
       <li><a href="#build">Build</a></li>
       <li><a href="https://github.com/dd86k/vrcd">Source</a></li>
     </ul>
-  </nav>
+  </div></nav>
 
   <div class="hero-body wrap">
     <div class="hero-text">
@@ -319,6 +319,14 @@ for (const tab of document.querySelectorAll('.tabs [data-shot]')) {
 // Back to top: show once the hero has scrolled away.
 new IntersectionObserver(([e]) => document.querySelector('.totop').classList.toggle('on', e.isIntersecting === false))
   .observe(document.querySelector('.hero'));
+// Header bar: shade once scrolled, hide the brand while the hero title is below the bar.
+const bar = document.querySelector('.bar'), title = document.querySelector('.hero h1');
+function onScroll() {
+  bar.classList.toggle('scrolled', scrollY > 0);
+  bar.classList.toggle('hero-on', title.getBoundingClientRect().bottom > bar.offsetHeight);
+}
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
 </script>
 </body>
 </html>
