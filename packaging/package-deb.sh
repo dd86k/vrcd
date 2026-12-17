@@ -1,6 +1,6 @@
 #!/bin/bash
-# package-deb.sh: Build Debian (.deb) packages for vrcd client and/or server
-# Usage: [DC=COMPILER] ./package-deb.sh [-c COMPILER] [--static] [client|server|all]
+# package-deb.sh: Build Debian (.deb) packages for vrcd desktop and/or server
+# Usage: [DC=COMPILER] ./package-deb.sh [-c COMPILER] [--static] [desktop|server|all]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +17,7 @@ while [[ $# -gt 0 ]]; do
         -c|--compiler) COMPILER="$2"; shift 2 ;;
         --compiler=*)  COMPILER="${1#*=}"; shift ;;
         --static) STATIC=1; shift ;;
-        client|server|all) TARGET="$1"; shift ;;
+        desktop|server|all) TARGET="$1"; shift ;;
         -h|--help)
             sed -n '2,3p' "$0"; exit 0 ;;
         *) echo "error: unknown argument: $1" >&2; exit 1 ;;
@@ -84,39 +84,41 @@ build_deb() {
     } > "${docdir}/copyright"
     chmod 644 "${docdir}/copyright"
 
-    if [[ "${component}" == "client" ]]; then
+    if [[ "${component}" == "desktop" ]]; then
         install -Dm644 "${ICON}" \
-            "${stage}/usr/share/icons/hicolor/512x512/apps/vrcd-client.png"
+            "${stage}/usr/share/icons/hicolor/512x512/apps/vrcd-desktop.png"
         mkdir -p "${stage}/usr/share/applications"
-        cat > "${stage}/usr/share/applications/vrcd-client.desktop" <<EOF
+        cat > "${stage}/usr/share/applications/vrcd-desktop.desktop" <<EOF
 [Desktop Entry]
-Name=vrcd Client
+Name=vrcd
 Comment=VRChat event viewer and log watcher
 Exec=${binname}
-Icon=vrcd-client
+Icon=vrcd-desktop
 Type=Application
 Categories=Utility;Network;
 EOF
-        chmod 644 "${stage}/usr/share/applications/vrcd-client.desktop"
+        chmod 644 "${stage}/usr/share/applications/vrcd-desktop.desktop"
     fi
 
     local installed_size
     installed_size="$(du -sk "${stage}" | cut -f1)"
 
-    # Client can run server itself, if vrcd_server is in PATH.
+    # Desktop app can run server itself, if vrcd_server is in PATH.
     # Recommends over Depends because it is optional
-    local recommends=""
-    if [[ "${component}" == "client" ]]; then
-        recommends=$'\nRecommends: vrcd-server'
+    local relations=""
+    if [[ "${component}" == "desktop" ]]; then
+        relations=$'\nRecommends: vrcd-server'
+        # Renamed from vrcd-client after 0.6.0, so apt swaps the old one out.
+        relations+=$'\nConflicts: vrcd-client\nReplaces: vrcd-client'
     fi
 
     cat > "${stage}/DEBIAN/control" <<EOF
 Package: ${pkgname}
 Version: ${VERSION}
-Section: $( [[ "${component}" == "client" ]] && echo utils || echo net )
+Section: $( [[ "${component}" == "desktop" ]] && echo utils || echo net )
 Priority: optional
 Architecture: ${ARCH}
-Depends: ${depends}${recommends}
+Depends: ${depends}${relations}
 Installed-Size: ${installed_size}
 Maintainer: ${MAINTAINER}
 Homepage: https://github.com/dd86k/vrcd
@@ -133,8 +135,8 @@ EOF
 }
 
 case "${TARGET}" in
-    client|all)
-        build_deb client vrcd_client \
+    desktop|all)
+        build_deb desktop vrcd_desktop \
             "libc6, libsdl3-0, libsdl3-image0, libfreetype6, libharfbuzz0b, libcurl4" \
             --build=release
         ;;

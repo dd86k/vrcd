@@ -10,8 +10,8 @@ It features a server-client architecture, to avoid having multiple connections t
 > 
 > Otherwise, get ready to frequently pull, upgrade dependencies, and build!
 
-Client features:
-- Relatively light client using software rendering; Hardware option available.
+Desktop app features:
+- Relatively light app using software rendering; Hardware option available.
 - VR friendly UI.
 - Embed world and player metadata into VRChat photos automatically.
 - Strip VRChat and other metadata from VRChat photos.
@@ -28,7 +28,7 @@ Feel free to join the official [VRCD VRChat group](https://vrc.group/VRCD.7796) 
 Related projects:
 - [vrcd-server-container](https://github.com/ArcaneDisgea/vrcd-server-container) by ArcaneDisgea.
 
-## Client Screenshots
+## Desktop App Screenshots
 
 Taken from the mock scenario (see [Mocking and Screenshots](#mocking-and-screenshots)).
 
@@ -73,7 +73,7 @@ Taken from the mock scenario (see [Mocking and Screenshots](#mocking-and-screens
 See [Compiling](#compiling).
 
 After connecting to the server, the authentication will be forward to the
-first connected client. After connecting, you should be good to go!
+first connected front-end. After connecting, you should be good to go!
 
 ### Linux: pipehelper
 
@@ -85,16 +85,16 @@ To make it work, you need a Windows build of it.
   `pipehelper/vrcd-pipehelper.exe` with LDC and lld-link (no Windows SDK needed).
 - On Windows, `dub build :pipehelper` does the same.
 
-Then build the client: it embeds `pipehelper/vrcd-pipehelper.exe` when the
+Then build the desktop app: it embeds `pipehelper/vrcd-pipehelper.exe` when the
 file exists, and writes it to `~/.config/vrcd` when first needed. A copy placed
-next to the `vrcd_client` executable takes precedence.
+next to the `vrcd_desktop` executable takes precedence.
 
-No Steam launch options are needed: the client runs the helper with the Proton
+No Steam launch options are needed: the desktop app runs the helper with the Proton
 build VRChat itself is running under, against the game's prefix, which attaches
 it to the wineserver holding the launch pipe.
 
-If the helper is missing, or the IPC attempt fails, the client falls back
-to a server-side self-invite.
+If the helper is missing, or the IPC attempt fails, the desktop app falls
+back to a server-side self-invite.
 
 ### Linux: AArch64
 
@@ -103,7 +103,7 @@ VRChat runs there as x86_64 Proton under an emulator like FEX. Known caveats:
 
 - "Open in VRChat" finds Proton's wine through `/proc/<pid>/exe` of the game
   process. Under FEX that is likely the FEX interpreter, in which case the
-  client falls back to a self-invite.
+  desktop app falls back to a self-invite.
 - Log and Pictures folders come from the Steam library layout
   (`steamapps/compatdata/438100`), assumed unchanged.
 
@@ -129,7 +129,7 @@ VRChat runs there as x86_64 Proton under an emulator like FEX. Known caveats:
           +-----------+-----------+
           v                       v
 +-----------------+      +----------------+                +----------+
-| vrcd-client(s)  |      | vrcd-web       | <- HTTP/WS ->  | Browser  |
+| vrcd-desktop(s) |      | vrcd-web       | <- HTTP/WS ->  | Browser  |
 | - Picture meta  |      | - Serves HTML  |                | - Notifs |
 | - Notifications |      | - Same link    |                | - etc. ! |
 +-----------------+      +----------------+                +----------+
@@ -137,7 +137,7 @@ VRChat runs there as x86_64 Proton under an emulator like FEX. Known caveats:
 
 Targets:
 - **[Server](server/)**: Stays connected to VRChat's WebSocket 24/7, records events to SQLite, and serves them over TCP.
-- **[Client](client/)**: Connects to the server, watches local VRChat logs, and injects metadata into photos.
+- **[Desktop](desktop/)**: Connects to the server, watches local VRChat logs, and injects metadata into photos.
 - **[Web](web/)**: Connects to the server, and allows you to browse vrcd using a Web browser.
 
 Targets Windows and Linux.
@@ -149,11 +149,11 @@ Needs a D compiler with front-end version 2.104 (DMD >=2.104, GDC >=14, LDC >=1.
 See each component's README for dependencies, configuration, and architecture details.
 
 In short:
-- Client needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :client -c static` links SDL3 in, and FreeType and HarfBuzz on Linux.
+- Desktop app needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :desktop -c static` links SDL3 in, and FreeType and HarfBuzz on Linux.
 - Server needs the sqlite library, and optionally OpenSSL. libcurl is loaded at run time by default, and only needed at build time with `dub build :server -c static`.
 
 ```bash
-# Upgrade dependencies for server and client
+# Upgrade dependencies for every subpackage
 dub upgrade -s
 
 # Build, test, and run server (might be best to setup config first)
@@ -162,11 +162,11 @@ dub test :server
 dub build :server
 # Will live at ./server/vrcd_server
 
-# Build, test, and run client
-# For more info, see client/README.md
-dub test :client
-dub build :client
-# Lives at ./client/vrcd_client
+# Build, test, and run desktop app
+# For more info, see desktop/README.md
+dub test :desktop
+dub build :desktop
+# Lives at ./desktop/vrcd_desktop
 
 # Ditto
 dub test :web
@@ -184,7 +184,7 @@ The database is in memory and nothing is sent to VRChat: anything that would
 change something there answers "Read-only in mock".
 
 ```bash
-# Every client page as a PNG under ./screenshots/ (builds first, -n skips that)
+# Every desktop app page as a PNG under ./screenshots/ (builds first, -n skips that)
 tools/screenshots.sh
 # Only some pages, named or not
 tools/screenshots.sh feed inbox tools:groups
@@ -195,13 +195,13 @@ tools/screenshots.sh -o packaging/flatpak/screenshots 1-main=feed 2-online=onlin
     8-group=group:grp_00000000-0000-4000-8000-0000000000d1
 
 # Click around in a real window, settings are left alone
-client/vrcd_client --mock server/mock/basic.json --log-replay server/mock/basic_log.txt
+desktop/vrcd_desktop --mock server/mock/basic.json --log-replay server/mock/basic_log.txt
 
 # The server on its own, listening as configured, for other front-ends
 server/vrcd_server --mock server/mock/basic.json
 ```
 
-Client options for this:
+Desktop app options for this:
 - `--mock FILE`: run the embedded server on a scenario. Default settings, none
   saved, pictures kept out of the disk cache, and the clock frozen at the
   scenario's `now`.
@@ -234,8 +234,8 @@ show too.
 ### Packaging
 
 ```bash
-./packaging/package-appimage.sh   # client AppImage, with the server, host arch
-./packaging/package-deb.sh all    # client and server .deb
+./packaging/package-appimage.sh   # desktop AppImage, with the server, host arch
+./packaging/package-deb.sh all    # desktop and server .deb
 ./packaging/package-deb.sh --static server # Package server as static build
 ```
 
@@ -243,7 +243,7 @@ On Windows, in PowerShell (no MSYS2 or Git Bash needed):
 
 ```powershell
 powershell -executionpolicy bypass packaging/fetch-deps-windows.ps1   # Fetches SDL3, libcurl, builds sqlite3, FreeType, HarfBuzz
-powershell -executionpolicy bypass packaging/package-windows.ps1      # Zips client and server
+powershell -executionpolicy bypass packaging/package-windows.ps1      # Zips desktop and server
 ```
 
 The first script downloads the DLLs the two binaries load at run time, since
@@ -253,7 +253,7 @@ Windows ships none of them, compiles the sqlite3 amalgamation into
 dentrite's dub package folder, beside the `SDL3.lib` it links. The builds need
 Visual Studio Build Tools with the C++ workload and are found through
 `vswhere`, so a plain PowerShell prompt is enough. Having run it once, a plain
-`dub build :client` works too.
+`dub build :desktop` works too.
 
 `sqlite3.lib` is dropped in the repository root, not under `packaging/deps/`,
 because that is where the linker looks: `pragma(lib, "sqlite3")` becomes
@@ -261,11 +261,11 @@ because that is where the linker looks: `pragma(lib, "sqlite3")` becomes
 the working directory, which is wherever `dub` was invoked. Having run the fetch
 script once, a plain `dub build :server` from the root works too.
 
-The zips are self-contained: the client carries SDL3 and SDL3_image,
-and the server carries libcurl (`sqlite3` is linked in). The client zip also
+The zips are self-contained: the desktop app carries SDL3 and SDL3_image,
+and the server carries libcurl (`sqlite3` is linked in). The desktop zip also
 carries the server and its libcurl, for "Use local server". libcurl comes from
 curl.se and is built against the Windows certificate store, so no CA bundle is
-shipped with it. The pipe helper is not in the client zip, because talking to
+shipped with it. The pipe helper is not in the desktop zip, because talking to
 VRChat's launch pipe is in-process on Windows.
 
 ### Issues
@@ -292,4 +292,4 @@ VRChat is copyrighted work of VRChat Inc.
 
 # License
 
-Both the server and client components are licensed BSD-3-Clause-Clear.
+All components are licensed BSD-3-Clause-Clear.

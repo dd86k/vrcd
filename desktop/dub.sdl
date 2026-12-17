@@ -1,0 +1,50 @@
+name "desktop"
+targetType "executable"
+description "VRChat event viewer and log watcher"
+authors "dd86k <dd@dax.moe>"
+copyright "Copyright © 2026, dd86k <dd@dax.moe>"
+license "BSD-3-Clause-Clear"
+
+dependency "bindbc-sdl" version="==2.4.4"
+dependency "ddlogger" repository="git+https://github.com/dd86k/ddlogger.git" version="dcab663a80d496c1d3c7fee4c406ed7f763e5fdb"
+# Needs FreeType and HarfBuzz.
+dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="8335039bce8c6651df5279b573cf6f7ab0058c45"
+
+# Needed when adding configurations
+mainSourceFile "source/desktop/main.d"
+
+# "..": VERSION, res/, and pipehelper/vrcd-pipehelper.exe when built (embedded)
+# "source/desktop": vrcd.theme
+stringImportPaths ".." "source/desktop"
+
+# friends.d, events.d: Roster bucketing, ordering, and event presentation
+#                      shared with the web front-end, so both cannot drift
+# notifications.d: Notification model that server and clients speak
+# debugging.d: Fake notifications for --debug, the web front-end's catalogue
+sourceFiles "../common/source/vrcd/friends.d" "../common/source/vrcd/events.d" "../common/source/vrcd/notifications.d" "../common/source/vrcd/promotions.d" "../common/source/vrcd/profilefields.d" "../common/source/vrcd/debugging.d"
+
+# Direct-IPC join support: the Windows build talks to VRChat's launch-URI
+# named pipe in-process, sharing the protocol code with the pipehelper
+# executable that Linux runs inside the Proton container instead.
+sourceFiles "../pipehelper/source/vrcpipe.d" platform="windows"
+
+# GUI subsystem
+lflags "/SUBSYSTEM:WINDOWS" "/ENTRY:mainCRTStartup" platform="windows-dmd"
+lflags "/SUBSYSTEM:WINDOWS" "/ENTRY:wmainCRTStartup" platform="windows-ldc"
+
+# SDL3 linked as a shared library, so it is updated with the rest of the system.
+# bindbc-sdl binds statically. Its dynamic wrappers define SDL's C names too,
+# and under LDC they replace the ones dentrite calls, null until loadSDL.
+# dentrite calls SDL from a module constructor, so that crashed before main.
+configuration "application" {
+	subConfiguration "bindbc-sdl" "static"
+}
+
+# SDL3, and on Linux FreeType and HarfBuzz, linked in, for hosts that ship no
+# SDL3 new enough or where a self-contained binary is wanted. Needs dentrite's
+# deps/, built by `rdmd tools/deps.d --sdl3 --freetype --harfbuzz` in its
+# package folder.
+configuration "static" {
+	subConfiguration "bindbc-sdl" "static"
+	subConfiguration "dentrite:sdl3" "static"
+}

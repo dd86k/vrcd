@@ -53,7 +53,7 @@
       VRChat. It holds the session and keeps a record of what happened.</p>
     </div>
     <div class="prose">
-      <p>The other two are front-ends. The <b>client</b> is a desktop and VR window
+      <p>The other two are front-ends. The <b>desktop</b> app is a window, flat or in VR,
       that also reads the game log, so it is the one that tags your photos. The
       <b>web</b> front-end puts most of the same screens in any browser.</p>
     </div>
@@ -62,17 +62,17 @@
   <div class="setups">
     <figure class="setup">
       <div class="hosts">
-        <div class="host"><span class="hn">Desktop PC</span><span class="pc core">server</span><span class="pc">client</span></div>
+        <div class="host"><span class="hn">Desktop PC</span><span class="pc core">server</span><span class="pc">desktop</span></div>
       </div>
-      <figcaption><b>One PC</b> Client uses embedded server.</figcaption>
+      <figcaption><b>One PC</b> Desktop app uses embedded server.</figcaption>
     </figure>
     <figure class="setup">
       <div class="hosts">
-        <div class="host"><span class="hn">Desktop PC</span><span class="pc">client</span></div>
+        <div class="host"><span class="hn">Desktop PC</span><span class="pc">desktop</span></div>
         <div class="host"><span class="hn">Home server</span><span class="pc core wire">server</span><span class="pc">web</span></div>
         <div class="host"><span class="hn">Phone</span><span class="pc wire lo">browser</span></div>
       </div>
-      <figcaption><b>Full setup</b> The server stays connected and clients let you catch up.</figcaption>
+      <figcaption><b>Full setup</b> The server stays connected and front-ends let you catch up.</figcaption>
     </figure>
     <figure class="setup">
       <div class="hosts">
@@ -80,7 +80,7 @@
         <div class="host"><span class="hn">VPS</span><span class="pc core">server</span><span class="pc">web</span></div>
         <div class="host"><span class="hn">Phone</span><span class="pc wire lo">browser</span></div>
       </div>
-      <figcaption><b>No client at all</b> Inbox, friends, and rules from a
+      <figcaption><b>No desktop app at all</b> Inbox, friends, and rules from a
       browser, signed in from the browser too.</figcaption>
     </figure>
   </div>
@@ -88,7 +88,7 @@
 
 
 <section id="tour" class="wrap">
-  <h2><span class="kicker">02</span> Desktop client tour</h2>
+  <h2><span class="kicker">02</span> Desktop app tour</h2>
   <div class="tour">
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-shot="feed"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="6" r="1.7" fill="currentColor"/><circle cx="4.5" cy="12" r="1.7" fill="currentColor"/><circle cx="4.5" cy="18" r="1.7" fill="currentColor"/><path d="M9.5 6H20.5M9.5 12H20.5M9.5 18H20.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Feed</button>
@@ -135,11 +135,11 @@
       connect to it at once.</p>
       <p>The server keeps the <em>intent</em> of events. A friend swapping
       avatars shows up as an avatar change, not as a vague profile update.</p>
-      <p>Close the client for a week, open it again, and it catches up on
+      <p>Close the app for a week, open it again, and it catches up on
       everything that happened in between.</p>
     </div>
 <svg class="graph" viewBox="0 0 520 560" role="img" aria-labelledby="graph-t">
-  <title id="graph-t">VRChat connects to vrcd-server, which stores events in SQLite and feeds vrcd-client and vrcd-web. The client reads the game log and writes photos as files, and sends alerts to the VR overlay over UDP or WebSocket. The web front-end serves browsers over HTTP and WebSocket.</title>
+  <title id="graph-t">VRChat connects to vrcd-server, which stores events in SQLite and feeds vrcd-desktop and vrcd-web. The desktop app reads the game log and writes photos as files, and sends alerts to the VR overlay over UDP or WebSocket. The web front-end serves browsers over HTTP and WebSocket.</title>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 1 L9 5 L0 9 z"/>
@@ -186,8 +186,8 @@
   </g>
   <g class="node">
     <rect x="40" y="310" width="190" height="64" rx="3"/>
-    <text class="nt" x="135" y="338">vrcd-client</text>
-    <text class="ns" x="135" y="359">desktop · VR</text>
+    <text class="nt" x="135" y="338">vrcd-desktop</text>
+    <text class="ns" x="135" y="359">window · VR</text>
   </g>
   <g class="node">
     <rect x="290" y="310" width="190" height="64" rx="3"/>
@@ -229,8 +229,8 @@
   <h2><span class="kicker">04</span> Photo metadata</h2>
   <div class="split">
     <div class="prose">
-      <p>Take a picture in VRChat and the client writes where you were and who was
-      with you straight into the PNG. Compatible with VRCX.</p>
+      <p>Take a picture in VRChat and the desktop app writes where you were and who
+      was with you straight into the PNG. Compatible with VRCX.</p>
       <p>It also reads VRChat's own XMP metadata and the formats left by older
       tools, so your back catalogue is not lost.</p>
     </div>
@@ -256,13 +256,13 @@
     <div class="prose">
       <p>Supports Windows and Linux (working "Show in VRChat" button in both!).</p>
       <p>Prebuilt zips for Windows, plus AppImage and .deb packages for Linux, are on
-      the releases page. The Windows client zip carries a server too, for when
+      the releases page. The Windows desktop zip carries a server too, for when
       you only have the one machine.</p>
       <h3>Building from source</h3>
       <p>Building needs a D compiler with front-end 2.104 or newer
-      (DMD, LDC, or GDC 14). The client wants SDL3, FreeType, and HarfBuzz. The
+      (DMD, LDC, or GDC 14). The desktop app wants SDL3, FreeType, and HarfBuzz. The
       server wants SQLite and libcurl 8.11 or newer.</p>
-      <p>Start the server, then a client. The first front-end to connect is asked
+      <p>Start the server, then a front-end. The first front-end to connect is asked
       to sign in to VRChat, and that's it!</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/dd86k/vrcd/releases">Download</a>
@@ -275,7 +275,7 @@ dub upgrade -s
 dub build :server
 
 <span class="c"># the desktop and VR part</span>
-dub build :client
+dub build :desktop
 
 <span class="c"># the browser part</span>
 dub build :web</code></pre>

@@ -1,27 +1,27 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds and packages the vrcd client and server for Windows.
+    Builds and packages the vrcd desktop app and server for Windows.
 
 .DESCRIPTION
     Produces one zip per component, each holding the executable, the DLLs it
     loads at run time, and the licences those DLLs come with:
 
-        vrcd-client-<version>-windows-x86_64.zip
+        vrcd-desktop-<version>-windows-x86_64.zip
         vrcd-server-<version>-windows-x86_64.zip
 
-    The client zip carries the server too, since "Use local server" looks for
-    vrcd_server.exe beside the client. The server zip is for headless hosts.
+    The desktop zip carries the server too, since "Use local server" looks for
+    vrcd_server.exe beside vrcd_desktop.exe. The server zip is for headless hosts.
 
-    Both are built under the default configuration. The client links SDL3.dll
+    Both are built under the default configuration. The desktop app links SDL3.dll
     and the server loads libcurl at run time, so both DLLs ship. sqlite3 is
-    linked into the server, and FreeType and HarfBuzz into the client, so only
+    linked into the server, and FreeType and HarfBuzz into the desktop app, so only
     their licences travel.
 
     Run packaging\fetch-deps-windows.ps1 first.
 
 .PARAMETER Target
-    client, server, or all (the default).
+    desktop, server, or all (the default).
 
 .PARAMETER Deps
     Where fetch-deps-windows.ps1 put its output.
@@ -34,7 +34,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('client', 'server', 'all')]
+    [ValidateSet('desktop', 'server', 'all')]
     [string] $Target = 'all',
     [string] $Deps = (Join-Path $PSScriptRoot 'deps'),
     [string] $Compiler,
@@ -170,7 +170,7 @@ function New-Package
     Write-Host "==> Done: $zip"
 }
 
-# Built for either target: the client zip carries it for "Use local server".
+# Built for either target: the desktop zip carries it for "Use local server".
 # sqlite3.lib comes from fetch-deps-windows.ps1, which puts it in the repository
 # root rather than under deps\ because that is where the linker looks.
 if (-not (Test-Path (Join-Path $RootDir 'sqlite3.lib')))
@@ -180,14 +180,14 @@ if (-not (Test-Path (Join-Path $RootDir 'sqlite3.lib')))
 
 Invoke-Dub @('build', ':server', '--build=release')
 
-if ($Target -in @('client', 'all'))
+if ($Target -in @('desktop', 'all'))
 {
-    Invoke-Dub @('build', ':client', '--build=release')
+    Invoke-Dub @('build', ':desktop', '--build=release')
 
     # No pipehelper here. Talking to VRChat's launch pipe is in-process on
-    # Windows (client/dub.sdl compiles vrcpipe.d in); the separate executable
-    # exists for the Linux client, which runs it inside the game's Proton prefix.
-    New-Package -Component 'client' -Executable 'vrcd_client.exe' `
+    # Windows (desktop/dub.sdl compiles vrcpipe.d in); the separate executable
+    # exists for the Linux build, which runs it inside the game's Proton prefix.
+    New-Package -Component 'desktop' -Executable 'vrcd_desktop.exe' `
         -Extras @('server\vrcd_server.exe') `
         -Libraries @('SDL3.dll', 'SDL3_image.dll', 'libcurl.dll') `
         -Licenses @('SDL3-LICENSE.txt', 'SDL3_image-LICENSE.txt', 'curl-COPYING.txt', 'FreeType-LICENSE.txt',

@@ -1,16 +1,16 @@
 #!/bin/sh
 #
-# Take a screenshot of every client page from a mock scenario, without
-# VRChat or a display. One client run per page, each with its own embedded
+# Take a screenshot of every desktop app page from a mock scenario, without
+# VRChat or a display. One app run per page, each with its own embedded
 # vrcd_server --mock, so the pictures do not depend on each other.
 #
 # Usage: tools/screenshots.sh [-n] [-o DIR] [-s WxH] [-d MS] [-m SCENARIO]
-#                             [-l LOG] [-c CLIENT] [NAME=PAGE | PAGE]...
+#                             [-l LOG] [-c APP] [NAME=PAGE | PAGE]...
 #
 # Pages are --page targets. Without any, the whole set below is taken.
 #
-# Builds both programs first and copies the server beside the client, unless
-# -n is given or -c names a client of your own, which needs vrcd_server
+# Builds both programs first and copies the server beside the app, unless
+# -n is given or -c names a build of your own, which needs vrcd_server
 # beside it.
 
 set -e
@@ -22,7 +22,7 @@ SIZE=1100x700
 DELAY=2500
 SCENARIO=server/mock/basic.json
 LOG=server/mock/basic_log.txt
-CLIENT=client/vrcd_client
+APP=desktop/vrcd_desktop
 BUILD=1
 
 usage() {
@@ -38,7 +38,7 @@ while getopts no:s:d:m:l:c:h opt; do
     d) DELAY=$OPTARG ;;
     m) SCENARIO=$OPTARG ;;
     l) LOG=$OPTARG ;;
-    c) CLIENT=$OPTARG BUILD=0 ;;
+    c) APP=$OPTARG BUILD=0 ;;
     h) usage 0 ;;
     *) usage 1 ;;
     esac
@@ -47,18 +47,18 @@ shift $((OPTIND - 1))
 
 if [ $BUILD -eq 1 ]; then
     dub build -q :server
-    dub build -q :client
-    if [ ! -e client/vrcd_server ] || [ server/vrcd_server -nt client/vrcd_server ]; then
-        cp -p server/vrcd_server client/vrcd_server
+    dub build -q :desktop
+    if [ ! -e desktop/vrcd_server ] || [ server/vrcd_server -nt desktop/vrcd_server ]; then
+        cp -p server/vrcd_server desktop/vrcd_server
     fi
 fi
 
-if [ ! -x "$CLIENT" ]; then
-    echo "error: no client at $CLIENT (dub build :client)" >&2
+if [ ! -x "$APP" ]; then
+    echo "error: no desktop app at $APP (dub build :desktop)" >&2
     exit 1
 fi
-if [ ! -x "$(dirname "$CLIENT")/vrcd_server" ]; then
-    echo "error: no vrcd_server beside $CLIENT (dub build :server, then copy it)" >&2
+if [ ! -x "$(dirname "$APP")/vrcd_server" ]; then
+    echo "error: no vrcd_server beside $APP (dub build :server, then copy it)" >&2
     exit 1
 fi
 
@@ -110,7 +110,7 @@ for spec in "$@"; do
     esac
     out="$OUTDIR/$name.png"
     # shellcheck disable=SC2086 # REPLAY is two words or none
-    if "$CLIENT" --mock "$SCENARIO" $REPLAY --page "$page" --size "$SIZE" \
+    if "$APP" --mock "$SCENARIO" $REPLAY --page "$page" --size "$SIZE" \
         --screenshot "$out" --screenshot-delay "$DELAY" >/dev/null; then
         echo "$out"
     else

@@ -16,7 +16,7 @@
 
   <description>
     <p>
-      vrcd is a companion application for VRChat. The client connects to a vrcd
+      vrcd is a companion application for VRChat. The desktop app connects to a vrcd
       server that maintains a live link to VRChat's event stream, lets you
       browse friend activity and instance state, monitors the local game log,
       and writes rich metadata (author, world, players) into screenshots.

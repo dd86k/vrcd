@@ -1,5 +1,5 @@
 #!/bin/bash
-# package-appimage.sh: Build and package vrcd client (with server) as an AppImage
+# package-appimage.sh: Build and package vrcd desktop (with server) as an AppImage
 # Usage: [DC=COMPILER] ./package-appimage.sh [-c COMPILER]
 # Needs: appimagetool, linuxdeploy, and the SDL3, FreeType and HarfBuzz
 #        development libraries (libsdl3-dev, libfreetype-dev, libharfbuzz-dev)
@@ -8,7 +8,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(cat "${SCRIPT_DIR}/VERSION")"
-BINARY="${SCRIPT_DIR}/client/vrcd_client"
+BINARY="${SCRIPT_DIR}/desktop/vrcd_desktop"
 SERVER_BINARY="${SCRIPT_DIR}/server/vrcd_server"
 # Host architecture: dub builds natively and linuxdeploy inspects what it
 # bundles, so there is no cross-build. uname -m names match the tooling's.
@@ -17,9 +17,9 @@ case "${ARCH}" in
     x86_64|aarch64) ;;
     *) echo "error: unsupported architecture: ${ARCH}" >&2; exit 1 ;;
 esac
-OUTPUT="${SCRIPT_DIR}/vrcd-client-${VERSION}-${ARCH}.AppImage"
+OUTPUT="${SCRIPT_DIR}/vrcd-desktop-${VERSION}-${ARCH}.AppImage"
 # Desktop entry, icon, and AppStream metadata are the Flatpak's: one app ID,
-# the one the client sets as SDL_HINT_APP_ID.
+# the one the app sets as SDL_HINT_APP_ID.
 APP_ID="io.github.dd86k.vrcd"
 META_DIR="${SCRIPT_DIR}/packaging/flatpak"
 # CLI flag for compiler; env var DC is also respected natively by dub
@@ -53,10 +53,10 @@ run_tool() {
 
 # Work entirely in /tmp to avoid vboxsf symlink restrictions
 WORKDIR="$(mktemp -d /tmp/vrcd-appimage.XXXXXX)"
-APPDIR="${WORKDIR}/vrcd-client.AppDir"
+APPDIR="${WORKDIR}/vrcd-desktop.AppDir"
 trap 'rm -rf "${WORKDIR}"' EXIT
 
-echo "==> Building vrcd client (release)..."
+echo "==> Building vrcd desktop (release)..."
 DUB_COMPILER_ARG=()
 if [[ -n "${COMPILER}" ]]; then
     DUB_COMPILER_ARG=(--compiler="${COMPILER}")
@@ -67,16 +67,16 @@ fi
 # need. SDL3_image is dlopen'd for pictures other than PNG, so it is named by
 # hand below.
 
-# The client embeds the Windows build of :pipehelper ("Open in VRChat" on
+# The app embeds the Windows build of :pipehelper ("Open in VRChat" on
 # Linux) when pipehelper/build.sh has run first.
 if [[ ! -f "${SCRIPT_DIR}/pipehelper/vrcd-pipehelper.exe" ]]; then
     echo "warning: pipehelper/vrcd-pipehelper.exe not found, run pipehelper/build.sh," >&2
     echo "         \"Open in VRChat\" IPC will fall back to self-invite" >&2
 fi
-dub build :client --build=release "${DUB_COMPILER_ARG[@]}"
+dub build :desktop --build=release "${DUB_COMPILER_ARG[@]}"
 
-# The server rides along for "Use local server", which looks beside the client
-# first. Default configuration, unlike the client: libcurl is dlopen'd from the
+# The server rides along for "Use local server", which looks beside the app
+# first. Default configuration, unlike the app: libcurl is dlopen'd from the
 # host, so TLS uses the host's own CA store rather than a bundled OpenSSL
 # looking for certificates where Ubuntu keeps them.
 echo "==> Building vrcd server (release)..."
@@ -85,7 +85,7 @@ dub build :server --build=release "${DUB_COMPILER_ARG[@]}"
 echo "==> Creating AppDir in ${WORKDIR}..."
 mkdir -p "${APPDIR}/usr/bin"
 
-cp "${BINARY}" "${APPDIR}/usr/bin/vrcd_client"
+cp "${BINARY}" "${APPDIR}/usr/bin/vrcd_desktop"
 cp "${SERVER_BINARY}" "${APPDIR}/usr/bin/vrcd_server"
 
 # appimagetool looks for <desktop file name>.appdata.xml only.
@@ -105,7 +105,7 @@ fi
 run_tool linuxdeploy \
     --appdir "${APPDIR}" \
     "${EXTRA_LIBS[@]}" \
-    --executable "${APPDIR}/usr/bin/vrcd_client" \
+    --executable "${APPDIR}/usr/bin/vrcd_desktop" \
     --executable "${APPDIR}/usr/bin/vrcd_server" \
     --desktop-file "${APPDIR}/${APP_ID}.desktop" \
     --icon-file "${APPDIR}/${APP_ID}.png"
@@ -124,7 +124,7 @@ done
 # through that symlink would overwrite the binary.
 #
 # Nothing sets LD_LIBRARY_PATH here. linuxdeploy patches the RPATH of what it
-# deploys to $ORIGIN/../lib, so the bundle is found without it, and the client
+# deploys to $ORIGIN/../lib, so the bundle is found without it, and the app
 # spawns processes that belong to the host (notify-send, and Proton's own wine
 # under the game's prefix for "Open in VRChat") -- those inherit the
 # environment, and a bundled library ahead of the system one is how they break.
@@ -132,7 +132,7 @@ rm -f "${APPDIR}/AppRun"
 cat > "${APPDIR}/AppRun" <<'EOF'
 #!/bin/bash
 HERE="$(dirname "$(readlink -f "${0}")")"
-exec "${HERE}/usr/bin/vrcd_client" "$@"
+exec "${HERE}/usr/bin/vrcd_desktop" "$@"
 EOF
 chmod +x "${APPDIR}/AppRun"
 

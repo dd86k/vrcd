@@ -5,11 +5,11 @@ docs/
 /server/server
 /server/vrcd_server
 /server/vrcd-server-test-application
-/client/vrcd_client
-# Embedded server, copied beside the client
-/client/vrcd_server
-/client/vrcd-client-test-application
-/client/vrcd-client-test-dentrite
+/desktop/vrcd_desktop
+# Embedded server, copied beside the desktop app
+/desktop/vrcd_server
+/desktop/vrcd-desktop-test-application
+/desktop/vrcd-desktop-test-dentrite
 /web/vrcd_web
 /web/web
 /web/vrcd-web-test-application
@@ -57,7 +57,7 @@ TODO
 *.rpm
 
 # AppImage
-/vrcd-client.AppDir
+/vrcd-desktop.AppDir
 *.AppImage
 
 # Flatpak

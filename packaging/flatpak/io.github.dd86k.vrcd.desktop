@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=vrcd Client
+Name=vrcd
 Comment=VRChat companion: live friend feed, screenshot metadata, log monitoring
-Exec=vrcd_client
+Exec=vrcd_desktop
 Icon=io.github.dd86k.vrcd
 Type=Application
 Categories=Network;Utility;

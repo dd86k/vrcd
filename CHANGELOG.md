@@ -3,15 +3,17 @@
 Changelog file for vrcd with newest tags first.
 
 Rules:
-- Separated by component: Client, Server, Web, Packaging, and API.
+- Separated by component: Desktop, Server, Web, Packaging, and API.
 - Keep things simple and easy to read, long technical topics best left in source.
 - Better to keep entries closest to the actual intent: "Server supports standard I/O"
   is clearer than "Client can start server" (37b843ed1d2d4bca6011a69dcb5e64fa581cf235).
 
 ## Unreleased
 
-### Client
+### Desktop
 
+- The client is now the desktop app: `:desktop` subpackage, `vrcd_desktop`
+  binary.
 - `-c static` also links FreeType and HarfBuzz in on Linux.
 - Removes the hints under the TOOLS lists.
 
@@ -25,6 +27,11 @@ Rules:
 
 - No longer needs libmicrohttpd.
 - Removes the hints under the TOOLS lists.
+
+### Packaging
+
+- `vrcd-client` packages are now `vrcd-desktop`. The .deb replaces
+  `vrcd-client`.
 
 ## v0.6.0
 

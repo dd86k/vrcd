@@ -238,7 +238,7 @@ struct NoteChange
 ///
 /// vrcd-server holds the VRChat session. When it runs headless and needs
 /// credentials or a 2FA code it asks whoever is connected over the JSON-L API,
-/// and the first answer wins. This is the same delegation the SDL client
+/// and the first answer wins. This is the same delegation the desktop app
 /// answers, so either front-end can sign the server in.
 struct AuthPrompt
 {

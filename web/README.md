@@ -1,7 +1,7 @@
 # vrcd Web
 
 Browser front-end for vrcd. Links to vrcd-server over the same JSON-L API the
-SDL client uses, and serves the roster and event feed as HTML over ddhttpd.
+desktop app uses, and serves the roster and event feed as HTML over ddhttpd.
 It never talks to VRChat directly.
 
 ## Usage
@@ -575,7 +575,7 @@ vrcd-server builds.
 vrcd-server holds the VRChat session; this process never talks to VRChat. When
 the server runs headless and needs credentials or a 2FA code it delegates the
 prompt to whichever front-end is connected, as an `auth_request`, and the first
-`auth_response` wins. The SDL client has answered these since it existed; this
+`auth_response` wins. The desktop app has answered these since it existed; this
 front-end answers the same ones, so a server can be signed in from a browser.
 
 The prompt goes into the state snapshot as `auth` and the page puts a modal
@@ -703,8 +703,8 @@ the browser revalidates rather than sitting on an edited stylesheet.
 
 Shared via `sourceFiles`: `common/source/vrcd/friends.d` (bucketing and
 ordering) and `common/source/vrcd/events.d` (labels and field extraction) with
-the SDL client, `common/source/vrcd/notifications.d` (the notification shape,
-in both the wire forms VRChat uses) with the SDL client *and* vrcd-server, and
+the desktop app, `common/source/vrcd/notifications.d` (the notification shape,
+in both the wire forms VRChat uses) with the desktop app *and* vrcd-server, and
 `common/source/vrcd/badgeurl.d` (what may be fetched as badge art) with
 vrcd-server, so none of them can drift.
 
@@ -921,7 +921,7 @@ being a list inside a scrolling pane. A stationary mis-tap on the way to the
 message box would otherwise reach VRChat -- a touch that moves enough to scroll
 never fires `click`, so the drag is safe, but the fat-finger tap is not. And a
 status and a message picked together would cost two VRChat calls instead of the
-one `set_status` that carries both fields. The SDL client stages the same way
+one `set_status` that carries both fields. The desktop app stages the same way
 (`selfStatusDraft` behind a Set button).
 
 That means two states have to be legible at once, and the two the app already

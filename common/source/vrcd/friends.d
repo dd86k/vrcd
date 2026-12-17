@@ -1,4 +1,4 @@
-/// Friend roster shared by the SDL client and the web front-end.
+/// Friend roster shared by the desktop app and the web front-end.
 ///
 /// The server's `friends` snapshot is deliberately close to what VRChat
 /// reports; deciding what belongs in "Private" vs "Active elsewhere", and in

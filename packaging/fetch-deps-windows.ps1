@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fetches the Windows build and runtime dependencies for vrcd client and server.
+    Fetches the Windows build and runtime dependencies for vrcd desktop and server.
 
 .DESCRIPTION
     Windows ships none of what vrcd loads at run time, so the pieces have to
@@ -219,14 +219,14 @@ function Copy-ZipEntry
     }
 }
 
-# Package folder of dentrite in dub's cache, at the commit client\dub.sdl pins.
+# Package folder of dentrite in dub's cache, at the commit desktop\dub.sdl pins.
 # dub is only asked when it is missing, since it contacts every git remote.
 function Find-Dentrite
 {
-    $sdl = Get-Content -Path (Join-Path $RootDir 'client\dub.sdl') -Raw
+    $sdl = Get-Content -Path (Join-Path $RootDir 'desktop\dub.sdl') -Raw
     if ($sdl -notmatch 'dependency\s+"dentrite[^"]*"[^\r\n]*version="([0-9a-f]{40})"')
     {
-        throw 'no dentrite commit in client\dub.sdl'
+        throw 'no dentrite commit in desktop\dub.sdl'
     }
     $commit = $Matches[1]
 

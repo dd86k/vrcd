@@ -2,7 +2,7 @@ app-id: io.github.dd86k.vrcd
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
-command: vrcd_client
+command: vrcd_desktop
 
 # Install flatpak and flatpak-builder:
 # - sudo apt install flatpak flatpak-builder
@@ -14,7 +14,7 @@ command: vrcd_client
 # - flatpak-builder --state-dir=/tmp/flatpak-state --force-clean /tmp/flatpak-build packaging/flatpak/io.github.dd86k.vrcd.yml
 #   - can add "--user --install" to install
 # Run package: "--run" needs a directory already built, it does not build one
-# - flatpak-builder --run /tmp/flatpak-build packaging/flatpak/io.github.dd86k.vrcd.yml vrcd_client
+# - flatpak-builder --run /tmp/flatpak-build packaging/flatpak/io.github.dd86k.vrcd.yml vrcd_desktop
 #   - once installed, "flatpak run io.github.dd86k.vrcd" instead
 
 finish-args:
@@ -37,7 +37,7 @@ modules:
 
   ## LDC2 D compiler (build-only)
   # Pre-built binary tarball placed under /app/ldc2 and referenced via
-  # prepend-path in the client module. Removed from the final image by cleanup.
+  # prepend-path in the desktop module. Removed from the final image by cleanup.
   - name: ldc2
     buildsystem: simple
     build-commands:
@@ -53,8 +53,8 @@ modules:
   # No SDL, FreeType or HarfBuzz modules: the runtime carries sdl3, sdl3-image,
   # freetype and harfbuzz, and the Sdk their development files.
 
-  ## vrcd client
-  - name: vrcd-client
+  ## vrcd desktop
+  - name: vrcd-desktop
     buildsystem: simple
     build-options:
       # Expose the LDC2 toolchain installed above
@@ -77,10 +77,10 @@ modules:
       # separately and there is no flag to suppress that. Rewrite them as path
       # deps pointing at the pre-extracted archives, then drop the git entries
       # from selections.json so there is no version conflict.
-      - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' client/dub.sdl
-      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/951ee7e42ea0e4cd6294f91d9e414b5806a90df0/dentrite"|' client/dub.sdl
+      - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' desktop/dub.sdl
+      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/951ee7e42ea0e4cd6294f91d9e414b5806a90df0/dentrite"|' desktop/dub.sdl
       - |
-        cat > client/dub.selections.json <<'EOF'
+        cat > desktop/dub.selections.json <<'EOF'
         {
           "fileVersion": 1,
           "versions": {
@@ -93,10 +93,10 @@ modules:
 
       # Offline dub build: registry packages are in .dub/packages/ (--cache=local);
       # git deps have been rewritten to path deps above.
-      - dub build :client --skip-registry=all --cache=local -b release --compiler=ldc2
+      - dub build :desktop --skip-registry=all --cache=local -b release --compiler=ldc2
 
       # Install
-      - install -Dm755 client/vrcd_client /app/bin/vrcd_client
+      - install -Dm755 desktop/vrcd_desktop /app/bin/vrcd_desktop
       - install -Dm644 packaging/flatpak/io.github.dd86k.vrcd.desktop /app/share/applications/io.github.dd86k.vrcd.desktop
       - install -Dm644 packaging/flatpak/io.github.dd86k.vrcd.metainfo.xml /app/share/metainfo/io.github.dd86k.vrcd.metainfo.xml
       - install -Dm644 packaging/flatpak/io.github.dd86k.vrcd.png /app/share/icons/hicolor/512x512/apps/io.github.dd86k.vrcd.png
@@ -133,7 +133,7 @@ modules:
         strip-components: 1
 
       ## dub git packages
-      # Pinned to the exact commits in client/dub.selections.json.
+      # Pinned to the exact commits in desktop/dub.selections.json.
       - type: archive
         url: https://github.com/dd86k/ddlogger/archive/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb.tar.gz
         sha256: 11093f551952db947a317a4bed2bb0c23329d2b421ad603857d191b01fc76b23
@@ -146,7 +146,7 @@ modules:
         dest: .dub/packages/dentrite/951ee7e42ea0e4cd6294f91d9e414b5806a90df0/dentrite
         strip-components: 1
 
-  ## vrcd server, for "Use local server": the client looks beside itself
+  ## vrcd server, for "Use local server": the desktop app looks beside itself
   # (/app/bin) first, and the sandbox cannot see a server installed on the host.
   - name: vrcd-server
     buildsystem: simple
@@ -158,7 +158,7 @@ modules:
       - |
         perl -0777 -i -pe 's/\{/{\n  "version": "12.1.2",/' .dub/packages/arsd-official/12.1.2/arsd-official/dub.json
 
-      # Same git-to-path rewrite as the client, ddcurl's own included: every
+      # Same git-to-path rewrite as the desktop app, ddcurl's own included: every
       # reference to ddlogger has to land on the one copy or dub sees two.
       - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' server/dub.sdl
       - sed -i 's|dependency "ddcurl" repository=.*|dependency "ddcurl" path="../.dub/packages/ddcurl/f9598ff6c8f146966143bedcdd0c205fd477da99/ddcurl"|' server/dub.sdl

@@ -112,7 +112,7 @@ var NOTIFY_RESPONSE_LABELS = {
    two trash cans in the same row. VRChat's own wins: it is the button VRChat
    named, and it carries whatever `data` goes back with it.
 
-   Mirrors `responseDismisses` in the SDL client. */
+   Mirrors `responseDismisses` in the desktop app. */
 var NOTIFY_DISMISS_TYPES = { "delete": true, acknowledge: true };
 
 /* hasOwnProperty because the type comes off the wire. */
@@ -146,8 +146,8 @@ var NOTIFY_DONE = { accept: "Accepted", hide: "Dismissed", respond: "Answered",
 
 /* The picture on a v2 response's button, by response type. The type is the
    action - it is what gets posted back - so it picks the icon, the same way
-   responseLabel words the button from it. Mirrors `responseIcon` in the SDL
-   client (client/source/client/ui.d), so both front-ends draw one action the
+   responseLabel words the button from it. Mirrors `responseIcon` in the desktop
+   app (desktop/source/desktop/inbox.d), so both front-ends draw one action the
    same way. */
 var NOTIFY_ICONS = {
     accept: "i-check", confirm: "i-check", yes: "i-check",
@@ -181,7 +181,7 @@ function responseIcon(response) {
 /* The colour of a card's left edge, by notification type. Grouped by family
    rather than by exact type, since VRChat adds types faster than a palette
    usefully grows - an unlisted `group.somethingNew` still lands on the group
-   colour by prefix. Mirrors `notifAccent` in the SDL client.
+   colour by prefix. Mirrors `notifAccent` in the desktop app.
 
    Invites are blue rather than the teal they used to be. Teal sat 42 degrees of
    hue from the green above it at much the same lightness, which is close enough
@@ -1764,7 +1764,7 @@ function markSending(button) {
 /* Ink for a picture, by which picture it is: yes is green, the two ways of
    saying no are red, everything else plain. Keyed by icon rather than by
    label so it still holds for a response type nobody here has heard of,
-   which is how `iconTint` does it in the SDL client. */
+   which is how `iconTint` does it in the desktop app. */
 var ICON_TONES = { "i-check": "yes", "i-x": "no", "i-ban": "no" };
 
 /* A button carrying a picture instead of a word. The word still travels with
@@ -5175,7 +5175,7 @@ function languageName(code) {
    a list inside a scrolling pane: a stationary mis-tap on the way to the message
    box would otherwise reach VRChat, and a status and a message picked together
    would cost two calls instead of the one `set_status` that carries both. The
-   SDL client stages the same way.
+   desktop app stages the same way.
 
    Which means two states have to be legible at once, and the two the app already
    draws split cleanly: the accent band is what SET STATUS will send, the tick is
@@ -6249,7 +6249,7 @@ function notifyAct(entry, action, button, response, extra) {
 /* VRChat's built-in emoji. They are not API data -- no listing, no artwork --
    only names the game knows, which a boop takes as `default_<name>`, lowercased
    with spaces as underscores. So they are drawn as words. Mirrors
-   `BOOP_EMOJI` in the SDL client. */
+   `BOOP_EMOJI` in the desktop app. */
 var BOOP_EMOJI = [
     "Angry", "Blushing", "Crying", "Frown", "Hand Wave", "Hang Ten", "In Love",
     "Jack O Lantern", "Kiss", "Laugh", "Skull", "Smile", "Spooky Ghost",
@@ -6404,7 +6404,7 @@ function buildBoop() {
 
 /* vrcd-server holds the VRChat session. When it runs headless and needs
    credentials or a 2FA code it asks whichever front-end is connected - this
-   page or the SDL client - and the first answer wins. The prompt arrives in
+   page or the desktop app - and the first answer wins. The prompt arrives in
    the snapshot as `auth` and leaves it the moment anyone answers, so the modal
    is driven by that key alone and closes on every browser at once.
 

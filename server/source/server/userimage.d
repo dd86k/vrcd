@@ -7,7 +7,7 @@
 /// which is exactly what the image endpoints take.
 ///
 /// Picking which of the five is a decision, and it is made here so the server,
-/// the SDL client and the web front-end cannot disagree about whose face a
+/// the desktop app and the web front-end cannot disagree about whose face a
 /// friend has. The order follows VRCX's defaults: an explicit profile picture
 /// wins over the VRC+ icon, which wins over whatever avatar they happen to be
 /// wearing.

@@ -1,4 +1,4 @@
-/// Feed event presentation shared by the SDL client and the web front-end.
+/// Feed event presentation shared by the desktop app and the web front-end.
 ///
 /// Event labelling and the user/detail extraction below decide how a raw
 /// VRChat event reads in a feed. Both front-ends show the same feed, so this

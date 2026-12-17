@@ -228,7 +228,7 @@ JSONValue buildUserProfile(JSONValue user)
     }
     profile["badges"] = JSONValue(badges);
 
-    // Same pick the roster and the SDL client make, so a friend's face does
+    // Same pick the roster and the desktop app make, so a friend's face does
     // not change when their profile is opened.
     UserImage picture = pickUserImage(user);
     profile["imageFileId"] = JSONValue(picture.fileId);

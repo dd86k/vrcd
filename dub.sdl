@@ -5,6 +5,6 @@ copyright "Copyright © 2026, dd86k <dd@dax.moe>"
 license "BSD-3-Clause-Clear"
 
 subPackage "server"
-subPackage "client"
+subPackage "desktop"
 subPackage "web"
 subPackage "pipehelper"
