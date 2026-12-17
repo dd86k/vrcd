@@ -92,6 +92,7 @@ struct FeedRow
     string time;        /// "MM-DD HH:MM:SS"
     EventSource source; /// where it came from
     string content;     /// event content JSON, empty for local and system rows
+    string status;      /// new VRChat status of a status change, empty otherwise
 }
 
 /// What a pending sign-in asks for.
@@ -2682,7 +2683,13 @@ final class Link
     {
         size_t index = feedEventIndex(eventType);
         string label = index < feedEventLabels.length ? feedEventLabels[index] : eventType;
-        return FeedRow(nextSeq++, id, index, self, label, user, detail, time, source, content);
+        string status;
+        JSONValue c = eventType == "status-change" ? eventContent(content) : JSONValue.init;
+        if (c.type == JSONType.object)
+            if (const(JSONValue)* v = "currentStatus" in c)
+                if (v.type == JSONType.string)
+                    status = v.str;
+        return FeedRow(nextSeq++, id, index, self, label, user, detail, time, source, content, status);
     }
 
     /// Feed rows, newest first, as a new array.

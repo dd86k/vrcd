@@ -623,7 +623,7 @@ private Table!(ulong, FeedRow) feedTable(FeedRow[] delegate() items, Signal!ulon
         tableColumn("Event", (FeedRow delegate() r) => label(() => r().label), width: feedColumnWidths[2]),
         tableColumn("User", (FeedRow delegate() r) => label(() => r().user, "strong"),
             width: feedColumnWidths[3]),
-        tableColumn("Detail", (FeedRow delegate() r) => label(() => r().detail, wrap: true),
+        tableColumn("Detail", (FeedRow delegate() r) => feedDetail(r),
             width: feedColumnWidths[4]),
     );
     t.view.followTop = true;
@@ -783,6 +783,17 @@ private Node feedTag(FeedRow delegate() r)
         }
     });
     return sized(w: 42)(box);
+}
+
+/// Detail cell of an entry, led by a status dot on a status change.
+private Node feedDetail(FeedRow delegate() r)
+{
+    // Gap inside the slot, since a row spaces even an empty one.
+    return row()(
+        shownWhile(() => r().status.length > 0,
+            row(gap: 8)(statusDot(() => statusVariant(r().status)), new Fixed(Size.init))),
+        expanded(label(() => r().detail, wrap: true)),
+    );
 }
 
 /// Tag caption for an entry from `s`.
