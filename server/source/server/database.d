@@ -25,6 +25,7 @@ import vrcd.timerange : TimeRange, toISO;
 // - ws_events        : Append-only event log. Holds both raw VRChat WS events and
 //                      synthetic events derived by the server (e.g. avatar-change).
 //                      The `source` column distinguishes them ("raw" vs "synthetic").
+//                      `user_id` is generated from `data`, for one person's history.
 // - ws_connection_log: Records when the server connects/disconnects from VRC WS.
 //                      Used to detect gaps in the event stream.
 // - server_state     : Key-value store for persistent server state.
@@ -82,6 +83,14 @@ struct ConnectionMark
 {
     string at;
     bool connected;
+}
+
+/// One stored event, as `userEvents` lists it.
+struct EventRow
+{
+    string receivedAt;
+    string eventType;
+    string data;
 }
 
 /// One event handed over by an import, already validated.
@@ -254,6 +263,29 @@ class Database
             "ORDER BY received_at DESC, id DESC LIMIT ?",
             limit.to!string,
         );
+    }
+
+    /// Events about `userId` of the given types, oldest first.
+    EventRow[] userEvents(string userId, const(string)[] types)
+    {
+        import std.array : replicate;
+        import std.variant : Variant;
+
+        if (userId.length == 0 || types.length == 0)
+            return null;
+
+        Variant[] args = [ Variant(userId) ];
+        foreach (string type; types)
+            args ~= Variant(type);
+        string sql =
+            "SELECT received_at, event_type, data FROM ws_events " ~
+            "WHERE user_id = ? AND event_type IN (" ~ "?, ".replicate(types.length)[0 .. $ - 2] ~ ") " ~
+            "ORDER BY received_at, id";
+
+        EventRow[] rows;
+        foreach (row; db.queryImpl(sql, args))
+            rows ~= EventRow(row[0], row[1], row[2]);
+        return rows;
     }
 
     /// Get the latest event ID (for state tracking).
@@ -824,6 +856,31 @@ private:
         // For deleting one import's events.
         db.exec("CREATE INDEX IF NOT EXISTS idx_ws_events_source ON ws_events (source)");
 
+        // Whose event it is, for one person's history. Generated, so every
+        // writer fills it and old rows need no backfill. `content` is a JSON
+        // string inside `data`, hence two parses. The json_valid guards keep a
+        // malformed row from failing its own insert.
+        // NOTE: table_info hides generated columns, table_xinfo does not.
+        bool hasUserId;
+        foreach (row; db.query("PRAGMA table_xinfo(ws_events)"))
+            if (row[1] == "user_id")
+                hasUserId = true;
+        if (hasUserId == false)
+        {
+            logInfo("Migrating ws_events: adding user_id");
+            db.exec(
+                "ALTER TABLE ws_events ADD COLUMN user_id TEXT GENERATED ALWAYS AS (" ~
+                "  CASE WHEN json_valid(data) THEN" ~
+                "    CASE WHEN json_valid(json_extract(data, '$.content')) THEN" ~
+                "      coalesce(json_extract(json_extract(data, '$.content'), '$.userId')," ~
+                "               json_extract(json_extract(data, '$.content'), '$.user.id'))" ~
+                "    END" ~
+                "  END" ~
+                ") VIRTUAL"
+            );
+        }
+        db.exec("CREATE INDEX IF NOT EXISTS idx_ws_events_user ON ws_events (user_id, received_at, id)");
+
         // One row per span an import covered. Coverage is not derivable from
         // the events: a span the source had nothing in has no events.
         db.exec(
@@ -1013,6 +1070,65 @@ unittest
     assert(got == [ "2026-09-26T12:34:56.123Z", "2026-09-26T12:34:56.000Z" ]);
     foreach (row; db.db.query("SELECT timestamp FROM ws_connection_log"))
         assert(row[0] == "2026-09-26T12:34:56.000Z");
+}
+
+// `user_id` is read out of rows an older build stored, and out of new ones,
+// whichever of the two places the ID sits in. A row it cannot parse still
+// goes in.
+unittest
+{
+    import std.file : remove, tempDir;
+    import std.path : buildPath;
+
+    string path = buildPath(tempDir(), "vrcd-userid-test.db");
+
+    static void scrub(string file)
+    {
+        import std.file : exists;
+
+        foreach (string suffix; [ "", "-wal", "-shm" ])
+            if (exists(file ~ suffix))
+                remove(file ~ suffix);
+    }
+
+    scrub(path);
+    scope(exit) scrub(path);
+
+    enum string INSERT =
+        "INSERT INTO ws_events (received_at, event_type, source, data) VALUES (?, ?, 'raw', ?)";
+
+    // As an older build left it.
+    {
+        Sqlite old = new Sqlite(path);
+        old.exec("CREATE TABLE ws_events (id INTEGER PRIMARY KEY AUTOINCREMENT, " ~
+            "received_at TEXT NOT NULL, event_type TEXT NOT NULL, source TEXT, data TEXT)");
+        foreach (_; old.query(INSERT, "2026-01-01T00:00:00.000Z", "friend-online",
+            `{"type":"friend-online","content":"{\"userId\":\"usr_a\"}"}`)) {}
+    }
+
+    Database db = new Database(path);
+    scope(exit) db.close();
+
+    foreach (_; db.db.query(INSERT, "2026-01-01T00:01:00.000Z", "friend-add",
+        `{"type":"friend-add","content":"{\"user\":{\"id\":\"usr_a\"}}"}`)) {}
+    foreach (_; db.db.query(INSERT, "2026-01-01T00:02:00.000Z", "friend-online", "not json")) {}
+    foreach (_; db.db.query(INSERT, "2026-01-01T00:03:00.000Z", "friend-online",
+        `{"type":"friend-online","content":"not json either"}`)) {}
+    foreach (_; db.db.query(INSERT, "2026-01-01T00:04:00.000Z", "friend-offline",
+        `{"type":"friend-offline","content":"{\"userId\":\"usr_b\"}"}`)) {}
+
+    EventRow[] rows = db.userEvents("usr_a", [ "friend-online", "friend-add" ]);
+    assert(rows.length == 2);
+    assert(rows[0].eventType == "friend-online");
+    assert(rows[1].eventType == "friend-add");
+    assert(db.userEvents("usr_a", [ "friend-add" ]).length == 1);
+    assert(db.userEvents("usr_b", [ "friend-online", "friend-offline" ]).length == 1);
+    assert(db.userEvents("usr_c", [ "friend-online" ]).length == 0);
+
+    long total;
+    foreach (row; db.db.query("SELECT COUNT(*) FROM ws_events"))
+        total = row[0].to!long;
+    assert(total == 5);
 }
 
 // The world cache round-trip: the columns, the upsert, and `added_at` coming

@@ -449,7 +449,14 @@ class FriendsTracker
                     pendingSelfChange = true;
                 logDebugging("processEvent: type=%s self-update selfChanged=%s",
                     event.typeRaw, pendingSelfChange);
-                return EventChange.init;
+                // A move is kept, since time spent with a friend is read off
+                // it. Leaving for "traveling" is half of one, the arrival is
+                // what says where.
+                EventChange self;
+                self.loggable = event.type == EventType.userLocation
+                    && before.location != after.location
+                    && after.location != "traveling";
+                return self;
             }
 
             if (before.present && after.present)
@@ -1647,4 +1654,33 @@ unittest
     restarted.setSelfLastLocation("offline");
     assert(restarted.buildSelfMessage()["lastLocation"].str == inst);
     assert(restarted.takeLastLocationChange() is null);
+}
+
+// Self moves are kept for time spent together: arrivals and leaving, not the
+// trip or a repeat of where self already is.
+unittest
+{
+    static VRCEvent userLocation(string location)
+    {
+        JSONValue content = JSONValue([
+            "userId":   JSONValue("usr_me"),
+            "location": JSONValue(location),
+        ]);
+        return parseNewVrcEvent(JSONValue([
+            "type":    JSONValue("user-location"),
+            "content": JSONValue(content.toString()),
+        ]).toString());
+    }
+
+    FriendsTracker tracker = new FriendsTracker();
+    tracker.setSelf("usr_me", "me", null, null, null, null, null, null, UserImage.init);
+
+    enum string a = "wrld_a:1~region(eu)";
+    enum string b = "wrld_b:2~region(eu)";
+    assert(tracker.processEvent(userLocation(a)).loggable);
+    assert(tracker.processEvent(userLocation(a)).loggable == false);
+    assert(tracker.processEvent(userLocation("traveling")).loggable == false);
+    assert(tracker.processEvent(userLocation(b)).loggable);
+    assert(tracker.processEvent(userLocation("offline")).loggable);
+    assert(tracker.processEvent(userLocation("offline")).snapshot == false);
 }

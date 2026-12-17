@@ -69,6 +69,7 @@ Protocol versions:
 - `22` = group admin (`get_group_admin`, `group_admin`), `group` carries `roles` and `myMember.permissions`
 - `23` = `world` replies carry `success` and the `world` details
 - `24` = user notes (`set_note`, `set_note_result`, `user_note`)
+- `25` = user history (`get_user_history`, `user_history`), your own location moves are stored as `user-location`
 
 **Failure:**
 ```json
@@ -186,6 +187,21 @@ It is also the only way to see somebody who is **not** a friend, which is the ca
 ```
 
 The server answers from a 5-minute cache when it can, and a failure is remembered for a minute, so several front-ends looking at the same person cost one `GET /users/{id}`. Anything that is not a user ID (a `grp_...` from a group notification, most of all) is refused without a call. Unfriending someone drops their cached profile, since it carries `isFriend`.
+
+### `get_user_history`
+
+Request one person's history out of the event log: when they were last on, where they went, and how long you spent in the same instance. Server replies with `user_history`. Requires `server_version >= 25`.
+
+Its own request rather than part of `user`: a profile is cached for minutes at three levels and fails whenever VRChat does, while this is answered from the database every time and never asks VRChat.
+
+| Field     | Type   | Description                |
+|-----------|--------|----------------------------|
+| `type`    | string | `"get_user_history"`       |
+| `user_id` | string | Target user ID (`usr_...`) |
+
+```json
+{"type": "get_user_history", "user_id": "usr_8b5e4d3c-..."}
+```
 
 ### `get_moderations`
 
@@ -1075,6 +1091,42 @@ The profile flattens VRChat's user object: `last_platform` becomes `platform`, `
 `trustRank` is one of `"Visitor"`, `"New User"`, `"User"`, `"Known User"`, `"Trusted User"` -- the names the game shows, which are off by one from the tags they come from (`system_trust_trusted` is "Known User"). `imageFileId`/`imageVersion` are picked the same way the roster picks a friend's face, so a profile does not change whose picture it shows.
 
 Badge art is the one picture here that is not a VRChat file: `imageUrl` points at a public CDN, so there is no file ID for `get_image` to be handed. It is fetched with `get_badge_image` instead.
+
+### `user_history`
+
+Response to `get_user_history`. A failure is reported here, as with `user`.
+
+| Field     | Type    | Description                     |
+|-----------|---------|---------------------------------|
+| `type`    | string  | `"user_history"`                |
+| `user_id` | string  | The user that was asked for     |
+| `success` | bool    | Whether the history was read    |
+| `history` | object  | The history, on success         |
+| `error`   | string  | Why not, on failure             |
+
+```json
+{
+  "type": "user_history", "user_id": "usr_...", "success": true,
+  "history": {
+    "since": "2026-08-01T10:00:00.000Z",
+    "lastOnline": "2026-08-02T12:00:00.000Z", "lastOffline": "2026-08-02T09:00:00.000Z",
+    "partial": false,
+    "places": [{
+      "at": "2026-08-02T12:00:00.000Z", "until": "2026-08-02T13:10:00.000Z",
+      "location": "wrld_...:12345~region(us)", "worldId": "wrld_...", "worldName": "Somewhere"
+    }],
+    "together": {
+      "seconds": 3300, "sessions": 3,
+      "last": "2026-08-02T12:30:00.000Z", "since": "2026-08-01T10:10:00.000Z"
+    }
+  }
+}
+```
+
+A place is held from the event that put someone there to the next one that moved them, and only while vrcd-server was recording (or an import covered it): past the end of a recording the server would not have seen them leave. A place cut that way carries `"cut": true` and an `until` where the recording stopped, and `partial` is set whenever any of their history was cut. The newest place has no `until` when it is where they are now. `places` is newest first, at most 20, instances only. `worldName` is absent when neither the event nor `cache_world` named the world.
+
+Every field but `partial` and `places` may be absent: nothing recorded leaves `since` out, and `together` is left out when asking about yourself. `together.since` is the first move of yours on record. Your moves are stored from protocol 25 on and are never imported, so time together only counts from there. Only instances VRChat shows count: a friend in a private instance reads as `"private"`, which matches nothing.
+
 
 ### `files`
 

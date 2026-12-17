@@ -65,8 +65,9 @@ import vrcd.vrcx;
 /// 22 = group admin (`get_group_admin`, `group_admin`), group panes carry
 /// `roles` and `myMember.permissions`,
 /// 23 = `world` replies carry `success` and the `world` details,
-/// 24 = user notes (`set_note`, `user_note`).
-private enum int PROTOCOL_VERSION = 24;
+/// 24 = user notes (`set_note`, `user_note`),
+/// 25 = user history (`get_user_history`, `user_history`), self location moves are stored.
+private enum int PROTOCOL_VERSION = 25;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -1734,6 +1735,14 @@ private class ClientHandler
                     }
                     handleGetUser(msg);
                     break;
+                case "get_user_history":
+                    if (authenticated == false)
+                    {
+                        sendError("Not authenticated");
+                        return;
+                    }
+                    handleGetUserHistory(msg);
+                    break;
                 case "get_moderations":
                     if (authenticated == false)
                     {
@@ -2517,6 +2526,71 @@ private class ClientHandler
         {
             sendUser(JSONValue.init, e.msg);
         }
+    }
+
+    /// Reply to `get_user_history`: one person's history out of the event log.
+    ///
+    /// Its own request rather than part of `user`, which is cached at three
+    /// levels and fails whenever VRChat does. This is never cached and never
+    /// asks VRChat. Failures are reported inside the reply, as with `user`.
+    void handleGetUserHistory(JSONValue msg)
+    {
+        import std.datetime.systime : Clock;
+        import server.history : buildHistory, HISTORY_TYPES, SELF_HISTORY_TYPES;
+
+        string userId;
+        if (const(JSONValue)* v = "user_id" in msg)
+            if (v.type == JSONType.string)
+                userId = v.str;
+
+        JSONValue result = JSONValue([
+            "type": JSONValue("user_history"),
+            "user_id": JSONValue(userId),
+            "success": JSONValue(false),
+        ]);
+
+        Database store = server.store;
+        if (isUserId(userId) == false)
+            result["error"] = JSONValue("Not a user ID");
+        else if (store is null)
+            result["error"] = JSONValue("No database");
+        if ("error" in result)
+        {
+            sendLine(result.toString() ~ "\n");
+            return;
+        }
+
+        string now = toISO(Clock.currTime());
+        TimeRange[] recorded = mergeRanges(
+            recordedRanges(store.connectionLog(), &store.lastLiveEventIn, now));
+        TimeRange[] covered = mergeRanges(recorded ~ store.importedRanges());
+
+        string selfId = server.friendsTracker.getSelfUserId();
+        EventRow[] theirs = store.userEvents(userId, HISTORY_TYPES);
+        EventRow[] mine = store.userEvents(selfId, SELF_HISTORY_TYPES);
+
+        // Database only: a world never fetched stays an ID, not a VRChat call.
+        string worldName(string worldId)
+        {
+            if (server.worldCache)
+            {
+                string name = server.worldCache.tryGet(worldId);
+                if (name.length)
+                    return name;
+            }
+            CachedWorld world = store.getCachedWorld(worldId);
+            return world.name;
+        }
+
+        JSONValue history = buildHistory(theirs, mine, covered, recorded, now, &worldName);
+        if (userId == selfId)
+            history.object.remove("together");
+
+        result["success"] = JSONValue(true);
+        result["history"] = history;
+        sendLine(result.toString() ~ "\n");
+        logDebugging("handleGetUserHistory: user=%s rows=%d mine=%d",
+            userId, theirs.length, mine.length);
     }
 
     /// Reply to `get_notifications`: send the server-side inbox.
