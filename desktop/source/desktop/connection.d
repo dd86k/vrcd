@@ -82,6 +82,9 @@ enum long PROTOCOL_GROUP_ADMIN = 22;
 /// Minimum server protocol version for writing your note on someone (`set_note`, `user_note`).
 enum long PROTOCOL_NOTES = 24;
 
+/// Minimum server protocol version for one person's history (`get_user_history`, `user_history`).
+enum long PROTOCOL_HISTORY = 25;
+
 /// How many events to ask a catch-up for.
 ///
 /// The feed keeps `FEED_CAPACITY` entries and back-fills the rest a page at a
@@ -360,6 +363,17 @@ class ServerConnection
         sendMessage(JSONValue([
             "type": JSONValue("get_group"),
             "group_id": JSONValue(groupId),
+        ]));
+    }
+
+    /// Request one person's history out of the event log. Server replies with
+    /// `user_history`. Requires PROTOCOL_HISTORY.
+    void requestUserHistory(string userId)
+    {
+        logDebugging("requestUserHistory: %s", userId);
+        sendMessage(JSONValue([
+            "type": JSONValue("get_user_history"),
+            "user_id": JSONValue(userId),
         ]));
     }
 

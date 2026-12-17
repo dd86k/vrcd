@@ -238,7 +238,7 @@ unittest
 }
 
 /// UNIX time of an ISO 8601 timestamp, or 0 when it does not parse.
-private long unixTime(string iso)
+package long unixTime(string iso)
 {
     import std.datetime.systime : SysTime;
 

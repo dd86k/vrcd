@@ -227,8 +227,9 @@ struct LookupOf(T)
 /// ditto
 alias ProfileLookup = LookupOf!UserProfile;
 
-/// Bounded cache of fetched pages (profiles, groups). Main-thread only.
-struct CacheOf(T)
+/// Bounded cache of fetched pages (profiles, groups), each drawn for `ttl` seconds before it is asked for again.
+/// Main-thread only.
+struct CacheOf(T, long ttl = PROFILE_TTL)
 {
     private alias Lookup = LookupOf!T;
 
@@ -247,7 +248,7 @@ struct CacheOf(T)
             final switch (entry.state) with (ProfileState)
             {
             case ready:
-                if (now - entry.stamp < PROFILE_TTL)
+                if (now - entry.stamp < ttl)
                     return Lookup(ready, entry.profile);
                 // Stale, but still worth drawing: the page keeps what we have
                 // and the fetch started here lands under it. The entry stays

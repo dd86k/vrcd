@@ -32,8 +32,8 @@ import vrcd.notifications : NotificationChange, NotificationInfo, applyNotificat
 import vrcd.promotions : PromotionRule, WATCH_RULE_COOLDOWN, WATCH_RULE_EVENT, WATCH_RULE_ID, WATCH_RULE_NAME,
     buildRulesJSON, parsePromotionsMessage;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS,
-    PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROFILE_EDIT, PROTOCOL_PROFILES,
-    PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
+    PROTOCOL_HISTORY, PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROFILE_EDIT,
+    PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
 import desktop.content : FILES_PAGE, FilesPage, InventoryPage, parseFilesReply, parseInventoryReply, parsePrintsReply,
     refreshedSection, saveImageAs, uploadProblem;
 import desktop.directories : userDownloadsDir, vrcdAppDataPath;
@@ -42,6 +42,7 @@ import desktop.feeddetail : eventContent, eventContentText;
 import desktop.groups : AnnouncementCache, AnnouncementLookup, GroupAdminCache, GroupAdminLookup, GroupCache, GroupEntry,
     GroupLookup, groupActionLabel, groupAdminKey, groupAdminLabel, parseGroupAdminPage, parseGroupAnnouncement,
     parseGroupEntry, parseGroupProfile;
+import desktop.history : HistoryCache, HistoryLookup, parseUserHistory;
 import desktop.logwatcher : LogWatcher;
 import desktop.notifications : dispatchNotification, sendTestNotification;
 import desktop.profiles : CacheOf, LookupOf, ProfileCache, ProfileLookup, ProfileState, UserProfile,
@@ -272,6 +273,7 @@ final class Link
     Signal!bool tray;              /// system tray icon wanted, as saved
     Signal!size_t feedPageSize;    /// feed rows per page, as saved
     Signal!uint profilesLanded;    /// bumped as fetched profiles land, fail, or are dropped
+    Signal!uint historiesLanded;   /// bumped as fetched histories land, fail, or are dropped
     Signal!bool joining;           /// OPEN waits on VRChat's launch pipe
     Signal!string joinOutcome;     /// what the last OPEN or self-invite came to, or empty
     Signal!uint facesLanded;       /// bumped as fetched pictures land, fail, or are dropped
@@ -317,6 +319,7 @@ final class Link
     private ImageDisk imageDisk;   /// those pictures as sent, kept across restarts
     private GroupCache groupCache; /// group pages fetched with `get_group`
     private AnnouncementCache postCache; /// announcements fetched with `get_group_announcement`
+    private HistoryCache historyCache; /// histories fetched with `get_user_history`
     private GroupAdminCache adminCache; /// admin list pages fetched with `get_group_admin`
     private long fakeSequence;   /// counter behind each fake's ID
     private string rulesRequestId; /// ID the last rule save went out with
@@ -399,6 +402,7 @@ final class Link
         tray = signal(saved.tray);
         feedPageSize = signal(pageSize(saved));
         profilesLanded = signal(0u);
+        historiesLanded = signal(0u);
         joining = signal(false);
         joinOutcome = signal("");
         facesLanded = signal(0u);
@@ -539,6 +543,8 @@ final class Link
             rulesLoaded.set(false);
             rulesSaving.set(false);
             rulesError.set("");
+            historyCache = HistoryCache.init;
+            historiesLanded.set(historiesLanded.peek + 1);
             profilesLanded.set(profilesLanded.peek + 1);
             faceCache.dropUnresolved();
             faceCache.dropFailures();
@@ -1026,22 +1032,23 @@ final class Link
     /// `groupsLanded`, and the link while it cannot ask.
     GroupLookup lookupGroup(string groupId)
     {
-        return fetchInto(groupCache, groupId, PROTOCOL_GROUPS, (string id) { conn.requestGroup(id); }, "groups");
+        return fetchInto(groupCache, groupId, PROTOCOL_GROUPS, (string id) { conn.requestGroup(id); }, "groups",
+            groupsLanded);
     }
 
     /// Current announcement of group `groupId`, an empty one when it has none, asked for like `lookupGroup`.
     AnnouncementLookup lookupAnnouncement(string groupId)
     {
         return fetchInto(postCache, groupId, PROTOCOL_ANNOUNCEMENTS,
-            (string id) { conn.requestGroupAnnouncement(id); }, "announcements");
+            (string id) { conn.requestGroupAnnouncement(id); }, "announcements", groupsLanded);
     }
 
     /// Entry `id` of `cache`, asked for with `ask` when nothing usable is held and the link speaks `minimum`,
-    /// `what` naming the feature in the error when it is too old.
-    private LookupOf!T fetchInto(T)(ref CacheOf!T cache, string id, long minimum, void delegate(string) ask,
-        string what)
+    /// `what` naming the feature in the error when it is too old. Follows `landed`, and the link while it cannot ask.
+    private LookupOf!T fetchInto(T, long ttl)(ref CacheOf!(T, ttl) cache, string id, long minimum,
+        void delegate(string) ask, string what, Signal!uint landed)
     {
-        groupsLanded.get;
+        landed.get;
         bool fetch;
         LookupOf!T found = cache.lookup(id, fetch);
         if (fetch == false)
@@ -1096,7 +1103,7 @@ final class Link
     GroupAdminLookup lookupGroupAdmin(string groupId, string list, long offset, string query)
     {
         return fetchInto(adminCache, groupAdminKey(groupId, list, offset, query), PROTOCOL_GROUP_ADMIN,
-            (string key) { conn.requestGroupAdmin(groupId, list, offset, query); }, "group admin");
+            (string key) { conn.requestGroupAdmin(groupId, list, offset, query); }, "group admin", groupsLanded);
     }
 
     /// Forgets every held admin page, so the next lookups ask again.
@@ -1190,6 +1197,20 @@ final class Link
             found.error = connected.peek ? "vrcd-server is too old for profiles" : "Not connected";
         }
         return found;
+    }
+
+    /// History of `userId` out of vrcd-server's event log, asked for like `lookupGroup`. Follows `historiesLanded`.
+    HistoryLookup lookupHistory(string userId)
+    {
+        return fetchInto(historyCache, userId, PROTOCOL_HISTORY, (string id) { conn.requestUserHistory(id); },
+            "history", historiesLanded);
+    }
+
+    /// Forgets the failed history of `userId`, so the next lookup asks again.
+    void retryHistory(string userId)
+    {
+        historyCache.forget(userId);
+        historiesLanded.set(historiesLanded.peek + 1);
     }
 
     /// Forgets the failed fetch of `userId`, so the next lookup asks again.
@@ -1916,6 +1937,8 @@ final class Link
         }
         profileCache.dropUnresolved();
         profilesLanded.set(profilesLanded.peek + 1);
+        historyCache.dropUnresolved();
+        historiesLanded.set(historiesLanded.peek + 1);
         faceCache.dropUnresolved();
         facesLanded.set(facesLanded.peek + 1);
         foreach (size_t i; 0 .. INV_SECTIONS)
@@ -2135,6 +2158,23 @@ final class Link
             else
                 groupCache.storeFailure(groupId, err.length > 0 ? err : "Group unavailable");
             groupsLanded.set(groupsLanded.peek + 1);
+            break;
+
+        case "user_history":
+            string userId, err;
+            if (const(JSONValue)* v = "user_id" in msg)
+                userId = v.str;
+            if (userId.length == 0)
+                break;
+            if (const(JSONValue)* v = "error" in msg)
+                err = v.str;
+            const(JSONValue)* ok = "success" in msg;
+            const(JSONValue)* found = "history" in msg;
+            if (ok && ok.type == JSONType.true_ && found)
+                historyCache.store(userId, parseUserHistory(*found));
+            else
+                historyCache.storeFailure(userId, err.length > 0 ? err : "History unavailable");
+            historiesLanded.set(historiesLanded.peek + 1);
             break;
 
         case "group_announcement":

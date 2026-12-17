@@ -56,13 +56,14 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
-    PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROMOTIONS,
-    PROTOCOL_STATUS_RULES;
+    PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_HISTORY, PROTOCOL_MODERATION, PROTOCOL_NOTES,
+    PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
 import desktop.directories : steamScreenshotDir, vrcdAppDataPath, vrcdConfigPath, vrchatLogDir, vrchatPicturesDir;
 import desktop.feeddetail : eventContent, eventFields, eventUserId, eventWorldId, userPage, worldPage;
 import desktop.groups : AnnouncementLookup, GROUP_ADMIN_PAGE, GroupAdminEntry, GroupAdminLookup, GroupAdminPage,
     GroupAnnouncement, GroupEntry, GroupLookup, GroupProfile, GroupRole, groupAdminCaptions, groupAdminLists,
     groupAdminListsFor, groupCode, groupPermits;
+import desktop.history : HistoryLookup, HistoryPlace, UserHistory, durationText, stayText, visitsText;
 import desktop.inbox;
 import desktop.notifications : FeedFilterSection, feedFilterSections, notifyEventLabels, prettyEventType;
 import desktop.profiles : ProfileLookup, ProfileState, ProfileView, UserProfile;
@@ -75,7 +76,7 @@ import desktop.settings : FeedColumn, Profile, Settings;
 import desktop.stream : tlsAvailable;
 import desktop.state : ContentFile, EventSource, INV_SECTIONS, InvSection, InventoryEntry, ModerationEntry,
     PrintEntry;
-import desktop.utils : openFolder;
+import desktop.utils : clockNow, openFolder;
 import desktop.ytdlp : YtdlpState, queryYtdlpState, toggleYtdlp;
 
 /// Styles the theme adds to the library's, for `Theme.check`.
@@ -1153,9 +1154,9 @@ private FriendSubject friendSubject(Link link, string userId)
     return s;
 }
 
-/// Pane of the friend `chosen` names: who they are, the profile behind them, OPEN and SELF-INVITE when they
-/// stand in an instance that can be joined, NOTIFY WHEN ONLINE, then mute, block and unfriend, armed into
-/// `armed`. Rebuilt only when what it shows changes.
+/// Pane of the friend `chosen` names: who they are, the profile behind them, your note, HISTORY, OPEN and
+/// SELF-INVITE when they stand in an instance that can be joined, NOTIFY WHEN ONLINE, then mute, block and
+/// unfriend, armed into `armed`. Rebuilt only when what it shows changes.
 private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
 {
     Computed!FriendSubject subject = computed(() {
@@ -1172,7 +1173,8 @@ private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
         });
     });
     // The note sits apart from both, so a roster change does not take the box being typed in.
-    return scroll()(pagePad()(panel("pane")(column(gap: 10)(head, noteSlot(link, chosen), tail))));
+    return scroll()(pagePad()(panel("pane")(
+        column(gap: 10)(head, noteSlot(link, chosen), historySlot(link, chosen), tail))));
 }
 
 /// Who `s` is and what their profile says, at the top of the pane. CLOSE empties `chosen`.
@@ -1345,6 +1347,95 @@ private Node[] noteEditor(Link link, string userId, Signal!string draft, Compute
             expanded(outcome),
         ),
     ];
+}
+
+/// Places a HISTORY block lists before SHOW ALL.
+private enum size_t HISTORY_SHOWN = 5;
+
+/// HISTORY of the person `chosen` names, rebuilt when it changes. Nothing for yourself, an invented person, or a
+/// vrcd-server too old to keep one.
+private Node historySlot(Link link, Signal!string chosen)
+{
+    Computed!string who = computed(() {
+        string c = chosen.get;
+        return paneKind(c) == PaneKind.person && isDebugUser(c) == false && c != link.selfId.get
+            && link.protocol.get >= PROTOCOL_HISTORY ? c : "";
+    });
+    Computed!HistoryLookup found = computed(() {
+        string id = who.get;
+        if (id.length == 0)
+            return HistoryLookup.init;
+        // An event that moves the history moves one of these, and the lookup asks again once the cache lets it.
+        link.roster.get;
+        link.location.get;
+        return link.lookupHistory(id);
+    });
+    Signal!string allFor = signal(""); /// user ID whose places are all shown
+    Node slot = column(gap: 10)();
+    effect(() {
+        string id = who.get;
+        HistoryLookup h = found.get;
+        bool all = allFor.get == id;
+        untracked(() { slot.setChildren(id.length > 0 ? historyLines(link, id, h, all, allFor) : null); });
+    });
+    return slot;
+}
+
+/// Lines of `historySlot` for `userId` under a rule: time together, last online and offline, and the places in
+/// `h`, all of them when `all`, else the first few and SHOW ALL setting `allFor`.
+private Node[] historyLines(Link link, string userId, HistoryLookup h, bool all, Signal!string allFor)
+{
+    Node[] lines = [hrule(), label("HISTORY", "heading")];
+    final switch (h.state)
+    {
+    case ProfileState.pending:
+        return lines ~ label("Loading history", "muted");
+    case ProfileState.failed:
+        return lines ~ row(gap: 12)(
+            expanded(label("History unavailable: " ~ h.error, "error", wrap: true)),
+            button("RETRY", onClick: () { link.retryHistory(userId); }, variant: "field"),
+        );
+    case ProfileState.ready:
+        break;
+    }
+
+    UserHistory x = h.profile;
+    if (x.since == 0)
+        return lines ~ label("Nothing recorded yet.", "muted");
+
+    void add(string caption, string value)
+    {
+        if (value.length > 0)
+            lines ~= field(caption, () => value);
+    }
+    string stamp(long unix) => unix > 0 ? localStamp(unix) : null;
+    if (x.together)
+    {
+        add("Together", x.togetherSessions > 0
+            ? durationText(x.togetherSeconds) ~ " over " ~ visitsText(x.togetherSessions)
+            : x.togetherSince > 0 ? "None since " ~ localStamp(x.togetherSince) : "Not recorded yet");
+        add("Last met", stamp(x.togetherLast));
+    }
+    add("Last online", stamp(x.lastOnline));
+    add("Last offline", stamp(x.lastOffline));
+    add("Recorded", "since " ~ localStamp(x.since));
+
+    long now = clockNow().toUnixTime!long();
+    size_t shown = all ? x.places.length : min(x.places.length, HISTORY_SHOWN);
+    foreach (ref const(HistoryPlace) p; x.places[0 .. shown])
+    {
+        string name = p.worldName.length > 0 ? p.worldName : p.worldId.length > 0 ? p.worldId : p.location;
+        lines ~= column(gap: 4)(
+            label(name, "strong", wrap: true),
+            label(localStamp(p.at) ~ ", " ~ stayText(p, now), "muted", wrap: true),
+        );
+    }
+    if (shown < x.places.length)
+        lines ~= row()(button(format("SHOW ALL %d", x.places.length), onClick: () { allFor.set(userId); },
+            variant: "field"));
+    if (x.partial)
+        lines ~= label("vrcd-server was not always recording, so some times run short.", "muted", wrap: true);
+    return lines;
 }
 
 /// OPEN and SELF-INVITE on instance `location` under a rule, and how the last one went.
