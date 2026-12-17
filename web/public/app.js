@@ -5046,6 +5046,9 @@ function renderProfile(body, person, opts) {
     pair(kv, "User ID", p.id);
     body.appendChild(kv);
 
+    // Not on your own profile: the log holds no friend events about yourself.
+    if (opts.editStatus === undefined) historyBlock(body, p.id);
+
     var actions = el("div", "actions");
     if (opts.location) actions.appendChild(joinButton(opts.location, "SELF-INVITE"));
     if (opts.friend === true) {
@@ -5752,6 +5755,181 @@ function restoreCaret() {
     box.focus();
     box.setSelectionRange(caretBox.at, caretBox.at);
 }
+
+/* ------------------------------------------------------------- history */
+
+/* One person's past from /api/history/:id, read out of vrcd-server's event
+   log. Unlike a profile it moves whenever they do, so a held one is asked for
+   again once it is older than HISTORY_MS, and drawn meanwhile. */
+var histories = {};
+var historyErrors = {};
+var historyWaiting = {};
+/* User IDs whose whole list of places is open. */
+var historyOpen = {};
+
+var HISTORY_MS = 30000;
+/* Places drawn before SHOW ALL. */
+var HISTORY_SHOWN = 5;
+
+/* Held history for this person, or null. Starts a fetch when there is none or
+   it has gone stale. */
+function historyFor(userId) {
+    if (state.can_history !== true) return null;
+    if (!userId || NOT_A_USER.test(userId)) return null;
+
+    var held = histories[userId];
+    if (historyWaiting[userId]) return held ? held.data : null;
+    if (held && Date.now() - held.at < HISTORY_MS) return held.data;
+
+    var failed = historyErrors[userId];
+    if (held === undefined && failed && Date.now() - failed.at < PROFILE_ERROR_MS)
+        return null;
+
+    historyWaiting[userId] = true;
+    fetchHistory(userId, PROFILE_TRIES);
+    return held ? held.data : null;
+}
+
+/* Last fetch error for this person, or "" while one is on its way. */
+function historyError(userId) {
+    if (historyWaiting[userId]) return "";
+    var failed = historyErrors[userId];
+    return failed ? failed.error : "";
+}
+
+function fetchHistory(userId, tries) {
+    fetch("/api/history/" + encodeURIComponent(userId)).then(function (r) {
+        if (r.status === 401) { location.href = "/login"; return null; }
+        if (r.status === 202) {
+            if (tries > 0)
+                setTimeout(function () { fetchHistory(userId, tries - 1); }, PROFILE_RETRY_MS);
+            else
+                historyDone(userId, null, "vrcd-server did not answer in time");
+            return null;
+        }
+        return r.json().then(function (body) {
+            if (r.ok) historyDone(userId, body, null);
+            else historyDone(userId, null, body.error || "History unavailable");
+            return null;
+        });
+    }).catch(function () {
+        historyDone(userId, null, "Could not reach the vrcd web server");
+    });
+}
+
+function historyDone(userId, data, error) {
+    delete historyWaiting[userId];
+    if (data) {
+        histories[userId] = { data: data, at: Date.now() };
+        delete historyErrors[userId];
+    } else {
+        historyErrors[userId] = { error: error, at: Date.now() };
+    }
+    if (view.sel && view.sel.id === userId) renderDetail();
+}
+
+/* Seconds between two ISO times, or -1 when either does not parse. */
+function secondsBetween(from, to) {
+    var a = new Date(from).getTime();
+    var b = new Date(to).getTime();
+    if (isNaN(a) || isNaN(b)) return -1;
+    return Math.max(0, Math.floor((b - a) / 1000));
+}
+
+/* "2h 15m", coarse past a day. */
+function durationText(seconds) {
+    var mins = Math.floor(seconds / 60);
+    if (mins < 1) return "under a minute";
+    if (mins < 60) return mins + "m";
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + "h " + (mins % 60) + "m";
+    return Math.floor(hours / 24) + "d " + (hours % 24) + "h";
+}
+
+/* Day and time of day, short enough for a list row. */
+function whenShort(text) {
+    var when = new Date(text);
+    if (isNaN(when.getTime())) return text;
+    return when.toLocaleString(undefined,
+        { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/* How long a place was held, as its row says it. */
+function stayText(place) {
+    if (!place.until) return "now, for " + durationText(secondsBetween(place.at, new Date().toISOString()));
+    var seconds = secondsBetween(place.at, place.until);
+    if (place.cut !== true) return durationText(seconds);
+    return seconds < 60 ? "not recorded" : "at least " + durationText(seconds);
+}
+
+/* The HISTORY block of a profile: when they were on, time spent in the same
+   instance, and where they have been. Absent until there is anything. */
+function historyBlock(body, userId) {
+    if (state.can_history !== true) return;
+    var h = historyFor(userId);
+    if (h === null) {
+        var why = historyError(userId);
+        body.appendChild(el("div", "section", "History"));
+        body.appendChild(el("div", "hint", why || "Loading history..."));
+        return;
+    }
+
+    body.appendChild(el("div", "section", "History"));
+    if (!h.since) {
+        body.appendChild(el("div", "hint", "Nothing recorded yet."));
+        return;
+    }
+
+    var kv = el("dl", "kv");
+    var together = h.together;
+    if (together) {
+        if (together.seconds > 0) {
+            pair(kv, "Together", durationText(together.seconds) + " over " +
+                together.sessions + (together.sessions === 1 ? " visit" : " visits"));
+            if (together.last) pair(kv, "Last met", whenDate(together.last));
+        } else {
+            // Your own moves are only stored from protocol 25 on.
+            pair(kv, "Together", together.since
+                ? "None since " + whenDate(together.since)
+                : "Not recorded yet");
+        }
+    }
+    if (h.lastOnline) pair(kv, "Last online", whenDate(h.lastOnline));
+    if (h.lastOffline) pair(kv, "Last offline", whenDate(h.lastOffline));
+    pair(kv, "Recorded", "since " + whenDate(h.since));
+    body.appendChild(kv);
+
+    var places = h.places || [];
+    if (places.length === 0) return;
+
+    var open = historyOpen[userId] === true;
+    var list = el("ul", "places");
+    places.slice(0, open ? places.length : HISTORY_SHOWN).forEach(function (place) {
+        var item = el("li");
+        var name = place.worldName || place.worldId;
+        var world = el("button", "ref", name);
+        world.onclick = function () {
+            select({ kind: "world", id: place.worldId, name: place.worldName || "" });
+        };
+        item.appendChild(world);
+        item.appendChild(el("div", "when", whenShort(place.at) + ", " + stayText(place)));
+        list.appendChild(item);
+    });
+    if (places.length > HISTORY_SHOWN && open === false) {
+        var more = el("button", "ref", "Show all " + places.length);
+        more.onclick = function () { historyOpen[userId] = true; renderDetail(); };
+        var tail = el("li");
+        tail.appendChild(more);
+        list.appendChild(tail);
+    }
+    body.appendChild(list);
+
+    if (h.partial === true)
+        body.appendChild(el("div", "hint",
+            "vrcd-server was not always recording, so some times run short."));
+
+}
+
 
 /* -------------------------------------------------------------- worlds */
 

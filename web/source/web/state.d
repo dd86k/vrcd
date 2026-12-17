@@ -344,6 +344,7 @@ string buildStateJSON(ServerLink link)
         ]);
     }
 
+    root["can_history"] = JSONValue(link.canHistory());
     root["can_note"] = JSONValue(link.canEditNotes());
     NoteUpdate noteUpdate = link.noteResult();
     if (noteUpdate.attempted)

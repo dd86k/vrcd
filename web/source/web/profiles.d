@@ -62,9 +62,11 @@ struct ProfileLookup
 /// Bounded profile cache, safe to use from any thread.
 class ProfileCache
 {
-    this()
+    /// Make a cache whose answers are served for `ttl` seconds.
+    this(long ttl = PROFILE_TTL)
     {
         this.mutex = new Mutex();
+        this.ttl = ttl;
     }
 
     /// Look one profile up.
@@ -85,7 +87,7 @@ class ProfileCache
                 final switch (entry.state) with (ProfileState)
                 {
                 case ready:
-                    if (now - entry.stamp < PROFILE_TTL)
+                    if (now - entry.stamp < ttl)
                         return ProfileLookup(ready, entry.json);
                     // Stale, but still worth serving: the page gets what we
                     // have now rather than a spinner, and the fetch started
@@ -231,6 +233,8 @@ private:
     }
 
     Mutex mutex;
+    /// Seconds a fetched answer is served before it is asked for again.
+    long ttl;
     Entry[string] entries;
     /// User IDs in insertion order, oldest first.
     string[] order;

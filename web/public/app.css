@@ -457,6 +457,14 @@ button.head { cursor: pointer; }
     cursor: pointer; text-align: left; }
 .kv dd button.ref:hover { text-decoration: underline; }
 
+.places { list-style: none; margin: 0 0 1rem; padding: 0; font-size: .85rem; }
+.places li { padding: .4rem .25rem; border-bottom: 1px solid var(--line); }
+.places li:last-child { border-bottom: 0; }
+.places button.ref { background: none; border: 0; padding: 0; color: #9fc7ff;
+    cursor: pointer; text-align: left; font: inherit; }
+.places button.ref:hover { text-decoration: underline; }
+.places .when { color: var(--dim); font-size: .8rem; margin-top: .15rem; }
+
 .actions { display: flex; flex-direction: column; gap: .5rem; }
 .act {
     min-height: 3.25rem; width: 100%;

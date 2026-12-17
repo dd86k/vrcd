@@ -88,6 +88,13 @@ private enum long PROTOCOL_WORLDS = 23;
 /// Protocol version that added user notes (`set_note`, `user_note`).
 private enum long PROTOCOL_NOTES = 24;
 
+/// Protocol version that added `get_user_history`.
+private enum long PROTOCOL_HISTORY = 25;
+
+/// Seconds a fetched history is served. It moves with every friend event and
+/// costs vrcd-server no VRChat call, so this only spares a redraw loop.
+private enum long HISTORY_TTL = 10;
+
 /// Byte budget for proxied images. Thumbnails run tens of kilobytes each, so
 /// this holds a few hundred of them; past that the oldest are dropped and
 /// re-fetched if they are looked at again.
@@ -498,6 +505,7 @@ class ServerLink
         this.groupAnnouncements = new ProfileCache();
         this.groupAdminPages = new ProfileCache();
         this.worldPanes = new ProfileCache();
+        this.histories = new ProfileCache(HISTORY_TTL);
     }
 
     /// Set the callback fired after any state change worth re-rendering.
@@ -1000,6 +1008,54 @@ class ServerLink
                 "Not connected to vrcd-server");
         }
         return found;
+    }
+
+    /// One person's history out of vrcd-server's event log, on the same terms
+    /// as world().
+    ProfileLookup history(string userId)
+    {
+        bool startFetch;
+        ProfileLookup found = histories.lookup(userId, startFetch);
+        if (startFetch == false)
+            return found;
+
+        LinkStatus current = status();
+        string unavailable;
+        if (current.connected == false)
+            unavailable = "Not connected to vrcd-server";
+        else if (current.serverVersion < PROTOCOL_HISTORY)
+            unavailable = "This vrcd-server is too old for history (needs protocol v25)";
+
+        if (unavailable.length > 0)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            histories.forget(userId);
+            return ProfileLookup(ProfileState.failed, null, unavailable);
+        }
+
+        logDebugging("Fetching history for %s", userId);
+        bool sent = sendMessage(JSONValue([
+            "type":    JSONValue("get_user_history"),
+            "user_id": JSONValue(userId),
+        ]));
+
+        if (sent == false)
+        {
+            if (found.state == ProfileState.ready)
+                return found;
+            histories.storeFailure(userId, "Not connected to vrcd-server");
+            return ProfileLookup(ProfileState.failed, null,
+                "Not connected to vrcd-server");
+        }
+        return found;
+    }
+
+    /// Whether vrcd-server is new enough to keep histories.
+    bool canHistory()
+    {
+        synchronized (stateMutex)
+            return linkStatus.serverVersion >= PROTOCOL_HISTORY;
     }
 
     /// Outcome of the most recent group admin action.
@@ -1922,6 +1978,8 @@ private:
     ProfileCache groupAdminPages;
     /// Fetched world details, keyed by world ID.
     ProfileCache worldPanes;
+    /// Fetched user histories, keyed by user ID.
+    ProfileCache histories;
     GroupSnapshot groupList;
     GroupActionResult lastGroupAction;
     GroupAdminResult lastGroupAdmin;
@@ -2226,6 +2284,7 @@ private:
             groupAnnouncements.dropUnresolved();
             groupAdminPages.dropUnresolved();
             worldPanes.dropUnresolved();
+            histories.dropUnresolved();
             notifyChange();
 
             logInfo("Reconnecting in %d second(s)", backoff.total!"seconds");
@@ -2653,6 +2712,10 @@ private:
 
         case "world":
             applyWorld(message);
+            break;
+
+        case "user_history":
+            applyHistory(message);
             break;
 
         case "group_announcement":
@@ -3325,6 +3388,29 @@ private:
         }
 
         worldPanes.store(worldId, world.toString());
+    }
+
+    /// Take in one `user_history` reply into the history cache.
+    void applyHistory(ref JSONValue message)
+    {
+        string userId = jsonString(message, "user_id");
+        if (userId.length == 0)
+            return;
+
+        bool success;
+        if (const(JSONValue) *v = "success" in message)
+            success = v.type == JSONType.true_;
+
+        const(JSONValue) *history = "history" in message;
+        if (success == false || history is null || history.type != JSONType.object)
+        {
+            string error = jsonString(message, "error");
+            histories.storeFailure(userId, error.length > 0 ? error : "History unavailable");
+            logDebugging("History for %s failed: %s", userId, error);
+            return;
+        }
+
+        histories.store(userId, history.toString());
     }
 
     /// Take in one `group` reply into the pane cache.

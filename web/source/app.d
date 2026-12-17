@@ -576,6 +576,35 @@ int main(string[] args)
                 break;
             }
         })
+        .get(`/api/history/:user_id`, (ref HTTPRequest req)
+        {
+            if (authorized(req, true) == false)
+                return;
+
+            string *userId = "user_id" in req.params;
+            if (userId is null || isUserId(*userId) == false)
+            {
+                req.replyJSON(HTTPStatus.badRequest, `{"error":"bad user id"}`);
+                return;
+            }
+
+            // Same terms as /api/user: 202 while it comes down the link.
+            ProfileLookup found = link.history(*userId);
+            final switch (found.state) with (ProfileState)
+            {
+            case ready:
+                req.addHeader("Cache-Control", "no-store");
+                req.replyJSON(HTTPStatus.ok, found.json);
+                break;
+            case pending:
+                req.replyJSON(202, `{"pending":true}`);
+                break;
+            case failed:
+                req.replyJSON(502,
+                    JSONValue([ "error": JSONValue(found.error) ]).toString());
+                break;
+            }
+        })
         .get(`/api/group/:group_id`, (ref HTTPRequest req)
         {
             if (authorized(req, true) == false)
