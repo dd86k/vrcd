@@ -15,6 +15,8 @@ Rules:
 - The client is now the desktop app: `:desktop` subpackage, `vrcd_desktop`
   binary.
 - `-c static` also links FreeType and HarfBuzz in on Linux.
+- Friend panes show HISTORY: time spent together, last online and offline,
+  and their last places.
 - Removes the hints under the TOOLS lists.
 
 ### Server
@@ -22,16 +24,25 @@ Rules:
 - Claims inventory bundles (drops, gifts) as they arrive. A bundle whose claim
   failed is not tried again. `--no-auto-claim` or `auto_claim = false` turns it
   off.
+- Reads one person's history out of the event log.
+- Stores your own location moves, for time spent together.
 
 ### Web
 
 - No longer needs libmicrohttpd.
 - Removes the hints under the TOOLS lists.
+- Profile panes show HISTORY: time spent together, last online and offline,
+  and their last places.
 
 ### Packaging
 
 - `vrcd-client` packages are now `vrcd-desktop`. The .deb replaces
   `vrcd-client`.
+
+### API
+
+- Protocol version 25: user history (`get_user_history`, `user_history`),
+  and your own location moves are stored as `user-location`.
 
 ## v0.6.0
 
