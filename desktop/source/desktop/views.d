@@ -4829,6 +4829,8 @@ private Node statusPane(Link link)
                     message.set(link.selfDescription.peek);
                 });
             }, enabled: () => staged.get != link.selfStatus.get || message.get != link.selfDescription.get),
+            button("CLEAR", onClick: () { message.set(""); }, enabled: () => message.get.length > 0,
+                tooltip: "Empty the message, sent with SET STATUS"),
             outcome,
         ),
     ));
