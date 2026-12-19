@@ -201,21 +201,27 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
             : link.caughtUp.get ? "active" : "askMe");
     });
     signInDialogs(link, tree, putAside);
-    /// Button for page `p`, captioned while the window is wide.
-    Node nav(Page p, string title, Icon icon, size_t delegate() count = null)
+    /// Button for page `p`, captioned while the window is wide, `tip` shown on hover.
+    Node nav(Page p, string title, string tip, Icon icon, size_t delegate() count = null)
     {
-        return navButton(page, p, title, icon, layout.wide, count);
+        return navButton(page, p, title, tip, icon, layout.wide, count);
     }
     return column()(
         panel("nav")(row()(
-            expanded(nav(Page.feed, "FEED", pngIcon(import("res/icons/feed.png")))),
-            expanded(nav(Page.online, "ONLINE", pngIcon(import("res/icons/online.png")))),
-            expanded(nav(Page.inbox, "INBOX", pngIcon(import("res/icons/inbox.png")),
-                () => unseen(link.inbox.get))),
-            expanded(nav(Page.profile, "PROFILE", pngIcon(import("res/icons/profile.png")))),
-            expanded(nav(Page.stuff, "STUFF", pngIcon(import("res/icons/stuff.png")))),
-            expanded(nav(Page.tools, "TOOLS", pngIcon(import("res/icons/tools.png")))),
-            expanded(nav(Page.settings, "SETTINGS", pngIcon(import("res/icons/settings.png")))),
+            expanded(nav(Page.feed, "FEED", "What your friends are doing, as it happens",
+                pngIcon(import("res/icons/feed.png")))),
+            expanded(nav(Page.online, "ONLINE", "Friends online, by instance",
+                pngIcon(import("res/icons/online.png")))),
+            expanded(nav(Page.inbox, "INBOX", "Notifications, requests and invites",
+                pngIcon(import("res/icons/inbox.png")), () => unseen(link.inbox.get))),
+            expanded(nav(Page.profile, "PROFILE", "Your status and profile",
+                pngIcon(import("res/icons/profile.png")))),
+            expanded(nav(Page.stuff, "STUFF", "Gallery, icons, stickers, emoji, prints and items",
+                pngIcon(import("res/icons/stuff.png")))),
+            expanded(nav(Page.tools, "TOOLS", "Friends list, mutes, blocks, groups, rules and pictures",
+                pngIcon(import("res/icons/tools.png")))),
+            expanded(nav(Page.settings, "SETTINGS", "Settings for vrcd",
+                pngIcon(import("res/icons/settings.png")))),
         )),
         body,
         panel("status")(row(gap: 16)(
@@ -306,8 +312,9 @@ private string codeHint(string method)
 }
 
 /// Button choosing page `p` of `page`: `icon` over `title`, a bar under it while chosen, and a pill on the icon
-/// while `count` is above zero. The caption shows only while `captioned`.
-private Node navButton(Signal!size_t page, Page p, string title, Icon icon, Computed!bool captioned,
+/// while `count` is above zero. The caption shows only while `captioned`, and the tooltip `tip` leads with
+/// `title` while it does not.
+private Node navButton(Signal!size_t page, Page p, string title, string tip, Icon icon, Computed!bool captioned,
     size_t delegate() count = null)
 {
     IconView glyph = iconView(icon, 28, "nav");
@@ -337,9 +344,15 @@ private Node navButton(Signal!size_t page, Page p, string title, Icon icon, Comp
         top = row(cross: CrossAlign.start)(spacer(), glyph, expanded(row()(pill)));
     }
     Node face = column(gap: 6, cross: CrossAlign.center)(top, caption);
-    effect(() { face.setChildren(captioned.get ? [top, caption] : [top]); });
+    ListItem item = listItem(onClick: () { page.set(p); })(face);
+    item.accessName = title;
+    effect(() {
+        bool wide = captioned.get;
+        face.setChildren(wide ? [top, caption] : [top]);
+        item.setTooltip(wide ? tip : title ~ ": " ~ tip);
+    });
     return column()(
-        listItem(onClick: () { page.set(p); })(face),
+        item,
         sized(h: 4)(mark),
     );
 }
