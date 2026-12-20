@@ -18,6 +18,8 @@ Rules:
 - Friend panes show HISTORY: time spent together, last online and offline,
   and their last places.
 - Removes the hints under the TOOLS lists.
+- The feed no longer slides under you while scrolled down the newest page. It
+  follows new events again once back at the top.
 
 ### Server
 

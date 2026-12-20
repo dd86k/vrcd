@@ -476,25 +476,52 @@ private Node feedPage(Link link, Tree tree, WindowLayout layout, Host host)
     restoreColumns(feed, link.feedColumns);
     onCleanup(() { link.saveFeedColumns(columnLayout(feed)); });
 
+    bool held;    /// `anchor` was set by new events while scrolled into the newest page
+    ulong newest; /// `FeedRow.seq` of the newest feed row seen, 0 for none
+
+    /// Goes to the page with newest row `a` from its top, the newest page for 0.
+    void show(ulong a)
+    {
+        held = false;
+        anchor.set(a);
+        feed.view.scrollY = 0;
+        feed.view.markNeedsLayout();
+    }
+
     // A new search starts over, and so does a feed emptied by a switch of server.
     effect(() {
         filter.query.get;
-        anchor.set(0);
+        show(0);
     });
     effect(() {
         if (link.feed.get.length == 0)
-            anchor.set(0);
+            show(0);
     });
+    // New rows push the newest page's last ones off its end, and a view scrolled into it would slide with them,
+    // so the page holds still until the view is back at its top.
     effect(() {
-        anchor.get;
-        feed.view.scrollY = 0;
-        feed.view.markNeedsLayout();
+        FeedRow[] f = link.feed.get;
+        ulong was = newest;
+        newest = f.length > 0 ? f[0].seq : 0;
+        if (was == 0 || newest <= was)
+            return;
+        bool top = feed.view.scrollY <= 0.5f;
+        if (anchor.peek == 0 && top == false)
+        {
+            held = true;
+            anchor.set(was);
+        }
+        else if (held && top)
+        {
+            held = false;
+            anchor.set(0);
+        }
     });
 
     /// Goes to the page starting at row `i` of the shown ones, the newest page for 0.
     void goTo(size_t i)
     {
-        anchor.set(i == 0 ? 0 : shown.get[i].seq);
+        show(i == 0 ? 0 : shown.get[i].seq);
     }
 
     size_t size() { return link.feedPageSize.get; }
