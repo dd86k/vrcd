@@ -107,6 +107,7 @@ FriendRoster parseFriendsMessage(ref JSONValue msg)
                 roster.instances ~= ig;
         }
     }
+    sort!instanceLess(roster.instances);
 
     if (privateGroup.length > 0)
     {
@@ -188,6 +189,16 @@ bool nameLess(ref const FriendInfo a, ref const FriendInfo b)
     return icmp(a.displayName, b.displayName) < 0;
 }
 
+/// Instance ordering: world name, or instance ID while the name is unknown,
+/// then instance ID. The server sends them in no particular order, and a list
+/// that reshuffles on every update loses the reader's place.
+bool instanceLess(ref const InstanceGroup a, ref const InstanceGroup b)
+{
+    int c = icmp(a.worldName.length > 0 ? a.worldName : a.instanceId,
+        b.worldName.length > 0 ? b.worldName : b.instanceId);
+    return c != 0 ? c < 0 : a.instanceId < b.instanceId;
+}
+
 /// Friend ordering within a section: status rank first, then display name.
 bool friendLess(ref const FriendInfo a, ref const FriendInfo b)
 {
@@ -255,4 +266,31 @@ unittest
     assert(roster.all.length == 6);
     assert(roster.all[0].displayName == "alice");
     assert(roster.all[$ - 1].displayName == "frank");
+}
+
+// Instances come out by world name whatever order the server sent, Private last.
+unittest
+{
+    JSONValue msg = parseJSON(`{
+        "type": "friends",
+        "instances": [
+            {"instance_id":"private","friends":[
+                {"id":"usr_d","displayName":"dave","status":"active","platform":"android"}]},
+            {"instance_id":"wrld_b:2","world_name":"beach","friends":[
+                {"id":"usr_a","displayName":"alice","status":"active","platform":"standalonewindows"}]},
+            {"instance_id":"wrld_z:1","friends":[
+                {"id":"usr_b","displayName":"betty","status":"active","platform":"standalonewindows"}]},
+            {"instance_id":"wrld_b:1","world_name":"Beach","friends":[
+                {"id":"usr_c","displayName":"carol","status":"active","platform":"standalonewindows"}]},
+            {"instance_id":"wrld_a:1","world_name":"Attic","friends":[
+                {"id":"usr_e","displayName":"erin","status":"active","platform":"standalonewindows"}]}
+        ]
+    }`);
+
+    FriendRoster roster = parseFriendsMessage(msg);
+
+    string[] ids;
+    foreach (ref InstanceGroup g; roster.instances)
+        ids ~= g.instanceId;
+    assert(ids == ["wrld_a:1", "wrld_b:1", "wrld_b:2", "wrld_z:1", "private"]);
 }

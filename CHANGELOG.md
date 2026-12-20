@@ -20,6 +20,8 @@ Rules:
 - Removes the hints under the TOOLS lists.
 - The feed no longer slides under you while scrolled down the newest page. It
   follows new events again once back at the top.
+- ONLINE lists instances by world name, so the list no longer reshuffles and
+  jumps on every update.
 
 ### Server
 
@@ -31,6 +33,7 @@ Rules:
 
 ### Web
 
+- ONLINE lists instances by world name instead of in no particular order.
 - No longer needs libmicrohttpd.
 - Removes the hints under the TOOLS lists.
 - Profile panes show HISTORY: time spent together, last online and offline,

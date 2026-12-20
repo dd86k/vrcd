@@ -1028,7 +1028,7 @@ private Node onlinePage(Link link, WindowLayout layout)
 {
     Signal!string chosen = signal(""); /// open pane, see `paneKind`
     Signal!string armed = signal("");  /// what waits on a confirm in the pane, see `manageLines`
-    Flexible list = expanded(scroll()(virtualList!(string, RosterRow)(
+    Flexible list = expanded(scroll(followTop: true)(virtualList!(string, RosterRow)(
         items: () => rosterRows(link.roster.get),
         key: (RosterRow r) => r.key,
         row: (RosterRow delegate() r) => rosterRow(link, r, chosen))));
