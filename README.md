@@ -12,7 +12,7 @@ It features a server-client architecture, to avoid having multiple connections t
 
 Desktop app features:
 - Relatively light app using software rendering; Hardware option available.
-- VR friendly UI.
+- VR friendly UI, with a side bar you fill yourself: pin the views and friends you use most.
 - Embed world and player metadata into VRChat photos automatically.
 - Strip VRChat and other metadata from VRChat photos.
 - VR overlay notifications (XSOverlay/WayVR, OVR Toolkit) and desktop notifications.
@@ -48,9 +48,9 @@ Taken from the mock scenario (see [Mocking and Screenshots](#mocking-and-screens
 
 ![Gallery section of the user content page](packaging/flatpak/screenshots/4-stuff.png)
 
-### Tools
+### More
 
-![Tools: friend, mute, block, and group lists, notification rules, picture folders](packaging/flatpak/screenshots/5-tools.png)
+![Every view as a square card, the pinned ones marked](packaging/flatpak/screenshots/5-more.png)
 
 ### Profile
 
@@ -190,7 +190,7 @@ tools/screenshots.sh
 tools/screenshots.sh feed inbox groups
 # Refresh the README pictures
 tools/screenshots.sh -o packaging/flatpak/screenshots 1-main=feed 2-online=online \
-    3-inbox=inbox 4-stuff=stuff:gallery 5-tools=more 6-profile=profile \
+    3-inbox=inbox 4-stuff=stuff:gallery 5-more=more 6-profile=profile \
     7-user=user:usr_00000000-0000-4000-8000-000000000001 \
     8-group=group:grp_00000000-0000-4000-8000-0000000000d1
 

@@ -30,6 +30,16 @@ Settings > PREFERENCES turns it on for good. On Linux it needs GTK 3 and
 libayatana-appindicator3 (or libappindicator3), and on GNOME the AppIndicator
 extension.
 
+### Side bar
+
+The side bar holds what you pin to it, and scrolls when it is full. MORE lists
+every view: press a card to open it, press its pin or drag it onto the bar to
+pin it. Drag on the bar to change the order. A friend is pinned from their
+pane, which then opens from the bar beside any view. STATUS opens yours the
+same way.
+
+The app opens on the first view pinned.
+
 ### "Open in VRChat"
 
 OPEN, in the pane of a friend or an instance, asks a *running* VRChat client to
