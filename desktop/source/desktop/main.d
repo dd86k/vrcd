@@ -23,6 +23,7 @@ import dentrite.theme : Theme;
 import dentrite.tray : Tray;
 import dentrite.window : Window;
 
+import desktop.bar : openingView, parsePins;
 import desktop.fonts : FontSet, findFonts;
 import desktop.fontpref : FontPref;
 import desktop.link : Link;
@@ -36,7 +37,7 @@ import desktop.utils : fixedNow;
 /// How often the database counts are asked for while connected.
 private enum Duration STATS_EVERY = dur!"seconds"(30);
 
-/// Log lines TOOLS > DIAGNOSTICS keeps.
+/// Log lines Diagnostics keeps.
 private enum size_t LOG_LINES = 1000;
 
 /// How long a screenshot run waits for the first catch-up.
@@ -94,10 +95,10 @@ int main(string[] args)
         "screenshot", "Save one frame to a PNG file once caught up, then quit", &o.screenshot,
         "screenshot-delay", "Milliseconds between catching up and the screenshot (default 1500)", &o.screenshotDelay,
         "size", "Window size as WIDTHxHEIGHT", &o.size,
-        "page", "Page to open on: a tab (feed, online, inbox, profile, stuff, tools, settings), a section " ~
-            "(stuff:prints, tools:muted), user:ID, group:ID or announcement:ID", &o.page,
+        "page", "View to open on instead of the first one pinned (online, inbox, " ~
+            "friends, more...), a STUFF section (stuff:prints), user:ID, group:ID or announcement:ID", &o.page,
         "script", "Input to play before --screenshot, steps separated by ;: " ~ scriptSteps, &o.script,
-        "debug", "Offer fake notifications under TOOLS, for testing the inbox", &o.fakes,
+        "debug", "Offer fake notifications under DIAGNOSTICS, for testing the inbox", &o.fakes,
     );
     catch (Exception ex)
     {
@@ -150,7 +151,10 @@ private int run(Options o, LogRing ring)
     }
     PageSpec first;
     try
-        first = parsePageSpec(o.page.length > 0 ? o.page : "feed");
+    {
+        if (o.page.length > 0)
+            first = parsePageSpec(o.page);
+    }
     catch (Exception ex)
     {
         logError("--page %s: %s", o.page, ex.msg);
@@ -167,6 +171,8 @@ private int run(Options o, LogRing ring)
     }
     else
         saved = loadSettings();
+    if (o.page.length == 0)
+        first.view = openingView(parsePins(saved.pins));
     Profile* p = &saved.active();
     if (o.host.length > 0)
         p.host = o.host;

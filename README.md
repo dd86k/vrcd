@@ -187,10 +187,10 @@ change something there answers "Read-only in mock".
 # Every desktop app page as a PNG under ./screenshots/ (builds first, -n skips that)
 tools/screenshots.sh
 # Only some pages, named or not
-tools/screenshots.sh feed inbox tools:groups
+tools/screenshots.sh feed inbox groups
 # Refresh the README pictures
 tools/screenshots.sh -o packaging/flatpak/screenshots 1-main=feed 2-online=online \
-    3-inbox=inbox 4-stuff=stuff:gallery 5-tools=tools 6-profile=profile \
+    3-inbox=inbox 4-stuff=stuff:gallery 5-tools=more 6-profile=profile \
     7-user=user:usr_00000000-0000-4000-8000-000000000001 \
     8-group=group:grp_00000000-0000-4000-8000-0000000000d1
 
@@ -207,9 +207,11 @@ Desktop app options for this:
   scenario's `now`.
 - `--log-replay FILE`: read a VRChat log as new lines once caught up, instead
   of watching the real ones.
-- `--page TARGET`: open on a tab (`feed`, `online`, `inbox`, `profile`,
-  `stuff`, `tools`, `settings`), a section (`stuff:prints`, `tools:muted`),
-  `user:ID`, `group:ID` or `announcement:ID`.
+- `--page TARGET`: open on a view (`online`, `inbox`, `feed`, `friends`,
+  `groups`, `stuff`, `profile`, `rules`, `muted`, `blocked`, `pictures`,
+  `other`, `diagnostics`, `settings`, `more`), a STUFF section
+  (`stuff:prints`), `user:ID`, `group:ID` or `announcement:ID`. Without it,
+  the first view pinned to the side bar.
 - `--screenshot FILE.png`, `--size WxH`, `--screenshot-delay MS`: save one
   frame once caught up, then quit. The window is hidden and drawn at scale 1.
 - `--script STEPS`: input played before the screenshot, such as

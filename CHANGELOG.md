@@ -22,6 +22,14 @@ Rules:
   follows new events again once back at the top.
 - ONLINE lists instances by world name, so the list no longer reshuffles and
   jumps on every update.
+- A side bar you fill yourself replaces the buttons across the top. MORE lists
+  every view as a square card. Its pin puts it on the bar, dragging does too.
+  Dragging on the bar changes the order. Friends can be pinned from their pane.
+- The sections of TOOLS are views of their own: Friends, Muted, Blocked, Groups,
+  Rules, Pictures, Other and Diagnostics.
+- STATUS on the bar opens your status beside any view.
+- Opens on the first view pinned to the bar.
+- The status bar shows only while not live.
 
 ### Server
 

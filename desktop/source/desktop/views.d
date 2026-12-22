@@ -1,5 +1,4 @@
-/// Views: FEED, ONLINE, INBOX, PROFILE, STUFF, TOOLS and SETTINGS pages over a status bar, and the
-/// sign-in dialogs.
+/// The window: the side bar, the views it opens with their panes, MORE, and the sign-in dialogs.
 ///
 /// Copyright: dd86k <dd@dax.moe>
 /// License: BSD-3-Clause-Clear
@@ -15,6 +14,7 @@ import std.conv : ConvException, to;
 import std.path : baseName, dirName;
 import std.datetime.systime : Clock, SysTime, unixTimeToStdTime;
 import std.format : format;
+import std.math : isNaN, round;
 import std.json : JSONType, JSONValue;
 import std.meta : AliasSeq;
 import std.range : retro;
@@ -23,10 +23,10 @@ import std.utf : count;
 import ddlogger;
 import dentrite.containers;
 import dentrite.fontfind : FontFace, FontFamily;
-import dentrite.geom : Insets, Point;
+import dentrite.geom : Insets, Point, Rect;
 import dentrite.host : Alarm, Host;
 import dentrite.image : Image;
-import dentrite.node : Fixed, Node, Size, Tree;
+import dentrite.node : Constraints, Fixed, Node, Size, Tree;
 import dentrite.platform : FileDialogKind, FileFilter;
 import dentrite.sdlimage : decodeImage;
 import dentrite.signals : Computed, Signal, batch, computed, effect, onCleanup, signal, untracked;
@@ -55,6 +55,7 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
     PROFILE_NOTE_MAX, PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
+import desktop.bar : Pin, View, parsePins, pinNames, placePin, togglePin;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
     PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_HISTORY, PROTOCOL_MODERATION, PROTOCOL_NOTES,
     PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
@@ -74,6 +75,7 @@ import desktop.link : AuthKind, AuthPrompt, DapState, FeedRow, InboxEntry, Link,
 import desktop.logring : LogLine;
 import desktop.settings : FeedColumn, Profile, Settings;
 import desktop.stream : tlsAvailable;
+import desktop.tile : Tile;
 import desktop.state : ContentFile, EventSource, INV_SECTIONS, InvSection, InventoryEntry, ModerationEntry,
     PrintEntry;
 import desktop.utils : clockNow, openFolder;
@@ -82,27 +84,25 @@ import desktop.ytdlp : YtdlpState, queryYtdlpState, toggleYtdlp;
 /// Styles the theme adds to the library's, for `Theme.check`.
 alias AppStyles = AliasSeq!(
     Variants!(TextStyle, "title", "hero", "caption", "face", "faceLarge", "faceHero", "joinMe", "active", "askMe",
-        "busy", "offline", "nav", "navActive", "navIcon", "badge", "tagServer", "tagLocal", "tagDap", "tagSys",
+        "busy", "offline", "nav", "navActive", "badge", "tagServer", "tagLocal", "tagDap", "tagSys",
         "tagFake"),
-    Variants!(PanelStyle, "group", "nav", "navMark", "badge", "card", "spineFriend", "spineInvite", "spineEnding",
+    Variants!(PanelStyle, "group", "bar", "slot", "ghost", "badge", "card", "spineFriend", "spineInvite", "spineEnding",
         "spineTalk", "spineRule", "spineGroup", "spineOther", "tagServer", "tagLocal", "tagDap", "tagSys", "tagFake",
         "footer", "hero", "banner", "thumb", "faceRing", "fact", "joinMe", "active", "askMe", "busy", "offline"),
-    Variants!(ButtonStyle, "action", "actionYes", "actionNo", "pager", "field", "fieldDanger", "chip", "chipOn"),
+    Variants!(ButtonStyle, "action", "actionYes", "actionNo", "pager", "field", "fieldDanger", "chip", "chipOn",
+        "bar", "barOn", "card", "corner", "cornerOn"),
     Variants!(ListStyle, "card", "thumb", "fact"));
 
-/// Tab pages, in order.
-enum Page : size_t { feed, online, inbox, profile, stuff, tools, settings }
-
-/// Where the window opens: a tab, the section under it and the pane beside TOOLS.
+/// Where the window opens.
 struct PageSpec
 {
-    Page page;      /// tab
-    size_t section; /// STUFF section or TOOLS section
-    string pane;    /// pane opened beside TOOLS, see `paneKind`
+    View view;      /// view
+    size_t section; /// STUFF section
+    string pane;    /// pane opened beside the view, see `paneKind`
 }
 
-/// Where `--page` text `text` opens: a tab, `stuff:SECTION`, `tools:SECTION`, `user:ID`, `group:ID`,
-/// `announcement:ID` or `admin:ID`. Throws when it names none.
+/// Where `--page` text `text` opens: a view, `stuff:SECTION`, `user:ID`, `group:ID`, `announcement:ID`
+/// or `admin:ID`. Throws when it names none.
 PageSpec parsePageSpec(string text)
 {
     PageSpec p;
@@ -114,38 +114,40 @@ PageSpec parsePageSpec(string text)
     case "user":
         if (paneKind(rest) != PaneKind.person)
             throw new Exception("user: needs a user ID");
-        return PageSpec(Page.tools, Tool.friends, rest);
+        return PageSpec(View.friends, 0, rest);
     case "group", "announcement", "admin":
         if (paneKind(rest) != PaneKind.group)
             throw new Exception(head ~ ": needs a group ID");
         string key = head == "group" ? rest : (head == "admin" ? adminKey : postKey) ~ rest;
-        return PageSpec(Page.tools, Tool.groups, key);
+        return PageSpec(View.groups, 0, key);
     // Names older versions took.
-    case "notifications": p.page = Page.inbox; break;
-    case "inventory":     p.page = Page.stuff; break;
-    default:              p.page = head.to!Page;
+    case "notifications": p.view = View.inbox; break;
+    case "inventory":     p.view = View.stuff; break;
+    case "tools":
+        p.view = colon < 0 ? View.more : rest.to!View;
+        return p;
+    default:              p.view = head.to!View;
     }
     if (colon < 0)
         return p;
-    switch (p.page)
-    {
-    case Page.stuff: p.section = rest.to!InvSection; break;
-    case Page.tools: p.section = rest.to!Tool; break;
-    default:         throw new Exception(head ~ " has no sections");
-    }
+    if (p.view != View.stuff)
+        throw new Exception(head ~ " has no sections");
+    p.section = rest.to!InvSection;
     return p;
 }
 
-// Tabs, sections and panes, and what names none.
+// Views, sections and panes, and what names none.
 unittest
 {
-    assert(parsePageSpec("settings").page == Page.settings);
-    assert(parsePageSpec("inventory:prints") == PageSpec(Page.stuff, InvSection.prints));
-    assert(parsePageSpec("tools:diagnostics") == PageSpec(Page.tools, Tool.diagnostics));
-    assert(parsePageSpec("user:usr_a") == PageSpec(Page.tools, Tool.friends, "usr_a"));
-    assert(parsePageSpec("group:grp_a") == PageSpec(Page.tools, Tool.groups, "grp_a"));
-    assert(parsePageSpec("announcement:grp_a") == PageSpec(Page.tools, Tool.groups, postKey ~ "grp_a"));
-    assert(parsePageSpec("admin:grp_a") == PageSpec(Page.tools, Tool.groups, adminKey ~ "grp_a"));
+    assert(parsePageSpec("settings").view == View.settings);
+    assert(parsePageSpec("inventory:prints") == PageSpec(View.stuff, InvSection.prints));
+    assert(parsePageSpec("muted") == PageSpec(View.muted));
+    assert(parsePageSpec("tools") == PageSpec(View.more));
+    assert(parsePageSpec("tools:diagnostics") == PageSpec(View.diagnostics));
+    assert(parsePageSpec("user:usr_a") == PageSpec(View.friends, 0, "usr_a"));
+    assert(parsePageSpec("group:grp_a") == PageSpec(View.groups, 0, "grp_a"));
+    assert(parsePageSpec("announcement:grp_a") == PageSpec(View.groups, 0, postKey ~ "grp_a"));
+    assert(parsePageSpec("admin:grp_a") == PageSpec(View.groups, 0, adminKey ~ "grp_a"));
     foreach (string bad; ["", "nope", "feed:x", "stuff:nope", "user:", "user:grp_a", "group:usr_a",
         "announcement:", "tools:"])
     {
@@ -158,24 +160,160 @@ unittest
     }
 }
 
-/// Whole window: page buttons across the width, the page `start` names, then a status bar. Sign-in dialogs open
-/// over `host`, whose width decides how panes sit beside lists. `fonts` applies the font setting.
+/// Width of the side bar at the default text size.
+private enum float barWidth = 104;
+
+/// Height of a pin on the bar at the default text size.
+private enum float pinHeight = 68;
+
+/// Size of the `[text.nav]` captions `barWidth` and `pinHeight` fit.
+private enum float navSize = 13;
+
+/// One child sized `w` by `h`, NaN leaving an axis free, growing with the text size so bar captions fit.
+private final class TextSized : Node
+{
+    private float w; /// width at `navSize`, or NaN
+    private float h; /// height at `navSize`, or NaN
+
+    /// Wraps `child`.
+    this(float w, float h, Node child)
+    {
+        this.w = w;
+        this.h = h;
+        add(child);
+    }
+
+    /// Lays out the child at the grown size.
+    protected override Size performLayout(Constraints c)
+    {
+        float k = max(1f, tree.style!TextStyle("nav").size / navSize);
+        Constraints own = c;
+        if (isNaN(w) == false)
+            own.minW = own.maxW = round(w * k);
+        if (isNaN(h) == false)
+            own.minH = own.maxH = round(h * k);
+        children[0].offset = Point.init;
+        return children[0].layout(own);
+    }
+}
+
+/// Pane key of your own status, in the pane the bar opens.
+private enum string selfKey = "me";
+
+/// Name of view `v`.
+private string viewTitle(View v)
+{
+    final switch (v)
+    {
+    case View.online:      return "Online";
+    case View.inbox:       return "Inbox";
+    case View.feed:        return "Feed";
+    case View.friends:     return "Friends";
+    case View.groups:      return "Groups";
+    case View.stuff:       return "Stuff";
+    case View.profile:     return "Profile";
+    case View.rules:       return "Rules";
+    case View.muted:       return "Muted";
+    case View.blocked:     return "Blocked";
+    case View.pictures:    return "Pictures";
+    case View.other:       return "Other";
+    case View.diagnostics: return "Diagnostics";
+    case View.settings:    return "Settings";
+    case View.more:        return "More";
+    }
+}
+
+/// Icon of view `v`, decoded once.
+private Icon viewIcon(View v)
+{
+    static Icon[View.max + 1] icons;
+    static bool[View.max + 1] done;
+    if (done[v] == false)
+    {
+        done[v] = true;
+        icons[v] = pngIcon(viewPng(v));
+    }
+    return icons[v];
+}
+
+/// PNG behind the icon of view `v`.
+private string viewPng(View v)
+{
+    final switch (v)
+    {
+    case View.online:      return import("res/icons/online.png");
+    case View.inbox:       return import("res/icons/inbox.png");
+    case View.feed:        return import("res/icons/feed.png");
+    case View.friends:     return import("res/icons/friends.png");
+    case View.groups:      return import("res/icons/group.png");
+    case View.stuff:       return import("res/icons/stuff.png");
+    case View.profile:     return import("res/icons/profile.png");
+    case View.rules:       return import("res/icons/bell.png");
+    case View.muted:       return import("res/icons/mute.png");
+    case View.blocked:     return import("res/icons/ban.png");
+    case View.pictures:    return import("res/icons/camera.png");
+    case View.other:       return import("res/icons/tools.png");
+    case View.diagnostics: return import("res/icons/status.png");
+    case View.settings:    return import("res/icons/settings.png");
+    case View.more:        return import("res/icons/dots.png");
+    }
+}
+
+/// Whole window: the side bar, the view `start` names, and beside it a pane for a pinned friend or your status.
+/// Sign-in dialogs open over `host`, whose width decides how panes sit beside lists. `fonts` applies the font
+/// setting.
 Node shell(Link link, PageSpec start, Host host, FontPref fonts)
 {
-    Signal!size_t page = signal(cast(size_t) start.page);
     Signal!uint putAside = signal(0u);
     Tree tree = host.tree;
-    WindowLayout layout = windowLayout(host);
-    Signal!size_t tool = signal(start.page == Page.tools ? start.section : Tool.friends);
+    WindowLayout layout = windowLayout(host, start.view, parsePins(link.settings.pins));
+    effect(() {
+        string[] names = pinNames(layout.pins.get);
+        link.editPrefs((ref Settings s) { s.pins = names; });
+    });
     Signal!(string[]) dropped = signal(cast(string[]) null);
     Signal!string picked = signal("");
-    Node[] pages = [feedPage(link, tree, layout, host), onlinePage(link, layout), inboxPage(link, tree, layout),
-        profilePage(link), stuffPage(link, layout, host, picked, () => page.get == Page.stuff,
-            start.page == Page.stuff ? start.section : InvSection.gallery),
-        toolsPage(link, layout, host, tool, dropped, start.pane), settingsPage(link, putAside, host, fonts)];
+    /// Pane view `v` opens with.
+    string pane(View v)
+    {
+        return start.view == v ? start.pane : "";
+    }
+
+    /// Opens view `v`. A pane over the whole window goes, one beside the view stays.
+    void go(View v)
+    {
+        batch(() {
+            if (layout.wide.get == false)
+                layout.aside.set("");
+            layout.view.set(v);
+        });
+    }
+
+    Node[View.max + 1] views;
+    views[View.online] = onlinePage(link, layout);
+    views[View.inbox] = inboxPage(link, tree, layout);
+    views[View.feed] = feedPage(link, tree, layout, host);
+    views[View.friends] = listPage(link, layout, View.friends, pane(View.friends),
+        (Signal!string chosen) => friendList(link, chosen));
+    views[View.groups] = listPage(link, layout, View.groups, pane(View.groups),
+        (Signal!string chosen) => groupList(link, chosen));
+    views[View.stuff] = stuffPage(link, layout, host, picked, start.section);
+    views[View.profile] = profilePage(link);
+    views[View.rules] = listPage(link, layout, View.rules, pane(View.rules),
+        (Signal!string chosen) => ruleList(link, chosen));
+    views[View.muted] = listPage(link, layout, View.muted, pane(View.muted),
+        (Signal!string chosen) => moderatedList(link, chosen, false));
+    views[View.blocked] = listPage(link, layout, View.blocked, pane(View.blocked),
+        (Signal!string chosen) => moderatedList(link, chosen, true));
+    views[View.pictures] = scroll()(pagePad()(column(gap: 16)(picturesPane(), stripPane(dropped))));
+    views[View.other] = scroll()(pagePad()(column(gap: 16)(videoPane(() => layout.view.get == View.other),
+        dapPane(link))));
+    views[View.diagnostics] = diagnosticsSection(link, host);
+    views[View.settings] = settingsPage(link, putAside, host, fonts);
+
     host.onFileDrop = (string[] paths, Point at) {
         // On STUFF a picture is one to upload, anywhere else one to strip.
-        if (page.peek == Page.stuff)
+        if (layout.view.peek == View.stuff)
         {
             if (paths.length > 0)
                 picked.set(paths[0]);
@@ -183,53 +321,385 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
         }
         batch(() {
             dropped.set(queued(dropped.peek, paths));
-            page.set(Page.tools);
-            tool.set(Tool.pictures);
+            go(View.pictures);
         });
     };
     onCleanup(() { host.onFileDrop = null; });
-    Flexible body = expanded(pages[page.peek]);
-    effect(() { body.setChildren([pages[page.get]]); });
     effect(() {
-        if (page.get == Page.inbox && link.inbox.get.length > 0)
+        if (layout.view.get == View.inbox && link.inbox.get.length > 0)
             link.markInboxSeen();
     });
+    signInDialogs(link, tree, putAside);
+
+    SideBar bar = new SideBar(link, layout, &go);
+    views[View.more] = morePage(bar);
+    Flexible body = expanded(views[layout.view.peek]);
+    Node head = column()();
+    effect(() {
+        View v = layout.view.get;
+        untracked(() {
+            // Decided on the way in, so PIN does not take the row it sits in away.
+            bool named = v != View.more && layout.pins.peek.canFind(Pin(v)) == false;
+            head.setChildren(named ? [viewHead(layout.pins, v, &go)] : null);
+            body.setChildren([views[v]]);
+        });
+    });
+    Node main = expanded(besidePane(layout, expanded(column()(head, body)), asidePane(link, layout, &go)));
+
     Label state = label(() => linkState(link));
     effect(() {
         state.setVariant(link.auth.get.kind != AuthKind.none ? "busy"
-            : link.connected.get == false ? "offline"
-            : link.caughtUp.get ? "active" : "askMe");
+            : link.connected.get == false ? "offline" : "askMe");
     });
-    signInDialogs(link, tree, putAside);
-    /// Button for page `p`, captioned while the window is wide, `tip` shown on hover.
-    Node nav(Page p, string title, string tip, Icon icon, size_t delegate() count = null)
-    {
-        return navButton(page, p, title, tip, icon, layout.wide, count);
-    }
-    return column()(
-        panel("nav")(row()(
-            expanded(nav(Page.feed, "FEED", "What your friends are doing, as it happens",
-                pngIcon(import("res/icons/feed.png")))),
-            expanded(nav(Page.online, "ONLINE", "Friends online, by instance",
-                pngIcon(import("res/icons/online.png")))),
-            expanded(nav(Page.inbox, "INBOX", "Notifications, requests and invites",
-                pngIcon(import("res/icons/inbox.png")), () => unseen(link.inbox.get))),
-            expanded(nav(Page.profile, "PROFILE", "Your status and profile",
-                pngIcon(import("res/icons/profile.png")))),
-            expanded(nav(Page.stuff, "STUFF", "Gallery, icons, stickers, emoji, prints and items",
-                pngIcon(import("res/icons/stuff.png")))),
-            expanded(nav(Page.tools, "TOOLS", "Friends list, mutes, blocks, groups, rules and pictures",
-                pngIcon(import("res/icons/tools.png")))),
-            expanded(nav(Page.settings, "SETTINGS", "Settings for vrcd",
-                pngIcon(import("res/icons/settings.png")))),
-        )),
-        body,
-        panel("status")(row(gap: 16)(
-            label(() => link.selfName.get.length > 0 ? link.selfName.get : link.profileName(), "strong"),
-            expanded(label(() => link.selfDescription.get, "muted")),
-            state,
-        )),
+    Node window = column()(
+        expanded(row(cross: CrossAlign.stretch)(new TextSized(barWidth, float.nan, bar.node), main)),
+        // Only while there is something to say, live is how it should be.
+        shownWhile(() => link.auth.get.kind != AuthKind.none || link.connected.get == false
+            || link.caughtUp.get == false, panel("status")(state)),
     );
+    return bar.withGhost(window);
+}
+
+/// Row over view `v` opened from MORE: back to it through `go`, the name, and PIN.
+private Node viewHead(Signal!(Pin[]) pins, View v, void delegate(View) go)
+{
+    Button pin = button("", onClick: () { pins.set(togglePin(pins.peek, Pin(v))); }, variant: "field");
+    effect(() { pin.setCaption(pins.get.canFind(Pin(v)) ? "UNPIN" : "PIN"); });
+    static Icon back;
+    if (back.empty)
+        back = pngIcon(import("res/icons/back.png"));
+    return panel("header")(row(gap: 12, cross: CrossAlign.center)(
+        button("", onClick: () { go(View.more); }, icon: back, variant: "corner", tooltip: "Back to More",
+            accessName: "Back to More"),
+        expanded(label(viewTitle(v), "title")),
+        pin,
+    ));
+}
+
+/// Square button putting `p`, named `name`, on the bar or taking it off, lit while it is there.
+private Button pinButton(Signal!(Pin[]) pins, Pin p, string name)
+{
+    static Icon icon;
+    if (icon.empty)
+        icon = pngIcon(import("res/icons/pin.png"));
+    Button b = button("", onClick: () { pins.set(togglePin(pins.peek, p)); }, icon: icon, variant: "corner");
+    effect(() {
+        bool on = pins.get.canFind(p);
+        b.variant = on ? "cornerOn" : "corner";
+        b.accessName = (on ? "Unpin " : "Pin ") ~ name;
+        b.setTooltip(on ? "Take it off the bar" : "Pin it to the bar");
+        b.markNeedsPaint();
+    });
+    return b;
+}
+
+/// Every view as a square card by title, its pin in the corner. A press opens it, a drag puts it on `bar`.
+private Node morePage(SideBar bar)
+{
+    import std.algorithm.sorting : sort;
+    import std.traits : EnumMembers;
+
+    Node card(View v)
+    {
+        Tile t = new Tile(column()(
+            row(cross: CrossAlign.start)(iconView(viewIcon(v), 40), spacer(),
+                pinButton(bar.layout.pins, Pin(v), viewTitle(v))),
+            spacer(),
+            label(viewTitle(v), "strong"),
+        ), "card", () { bar.go(v); });
+        t.accessName = viewTitle(v);
+        t.square = true;
+        bar.drags(t, Pin(v), viewTitle(v));
+        return t;
+    }
+
+    View[] views;
+    foreach (View v; EnumMembers!View)
+        if (v != View.more)
+            views ~= v;
+    views.sort!((a, b) => viewTitle(a) < viewTitle(b));
+
+    Node[] cards;
+    foreach (View v; views)
+        cards ~= card(v);
+    return scroll()(pagePad()(grid(minCell: 140, gap: 10)(cards)));
+}
+
+/// Pane the bar opens beside any view: the pinned friend `layout.aside` names, or your status.
+private Node delegate() asidePane(Link link, WindowLayout layout, void delegate(View) go)
+{
+    Signal!string armed = signal(""); /// what waits on a confirm, see `manageLines`
+    // The friend's pane never hears of your status, so it does not look you up.
+    Signal!string friend = signal("");
+    effect(() { friend.set(layout.aside.get == selfKey ? "" : layout.aside.get); });
+    effect(() {
+        if (friend.get.length == 0 && layout.aside.peek != selfKey)
+            layout.aside.set("");
+    });
+    Node person = expanded(friendPane(link, friend, armed, layout.pins));
+    Node self = expanded(selfPane(link, layout.aside, go));
+    return () => layout.aside.get.length == 0 ? null : layout.aside.get == selfKey ? self : person;
+}
+
+/// Your face, name and the status picker. PROFILE opens the rest through `go`, CLOSE empties `aside`.
+private Node selfPane(Link link, Signal!string aside, void delegate(View) go)
+{
+    Label status = label(() => statusName(link.selfStatus.get));
+    effect(() { status.setVariant(statusVariant(link.selfStatus.get)); });
+    return scroll()(pagePad()(column(gap: 16)(
+        panel("pane")(column(gap: 10)(
+            row(gap: 16, cross: CrossAlign.start)(
+                selfFace(link, paneFace, "faceLarge", PANE_FACE_SIZE, paneFacePixels),
+                expanded(column(gap: 8)(
+                    label(() => link.selfName.get.length > 0 ? link.selfName.get : link.profileName(), "title",
+                        wrap: true),
+                    row(gap: 12)(statusDot(() => statusVariant(link.selfStatus.get)), expanded(status)),
+                )),
+                button("CLOSE", onClick: () { aside.set(""); }, variant: "field"),
+            ),
+            row()(button("PROFILE", onClick: () { go(View.profile); }, variant: "field",
+                tooltip: "Your bio, links, pronouns and languages")),
+        )),
+        statusPane(link),
+    )));
+}
+
+/// Your face of side `side`, its picture asked at `size` and cut to `pixels`, initials in text style `variant`.
+private Node selfFace(Link link, float side, string variant, int size, int pixels)
+{
+    return faceView(side, variant, () => FaceLook(true, link.selfName.get,
+        link.face(link.selfPicture.get.fileId, link.selfPicture.get.revision, size, pixels)));
+}
+
+/// Side bar: what is pinned, scrolling when it does not fit, then MORE and your status. Pins move by dragging,
+/// and cards of MORE drop onto it.
+private final class SideBar
+{
+    WindowLayout layout;        /// pins, open view and open pane
+    void delegate(View) go;     /// opens a view
+    Node node;                  /// the bar
+    private Link link;
+    private ScrollView list;    /// scrolls the pins
+    private Tile[] tiles;       /// pins on the bar, top to bottom
+    private Pin held;           /// pin being dragged
+    private Signal!ptrdiff_t slot;  /// slot a drop goes to, -1 for none
+    private Signal!string carried;  /// name under the pointer during a drag, or empty
+    private Signal!Point pointer;   /// where that name is drawn
+
+    /// Bar over `layout`, opening views through `go`.
+    this(Link link, WindowLayout layout, void delegate(View) go)
+    {
+        this.link = link;
+        this.layout = layout;
+        this.go = go;
+        slot = signal(cast(ptrdiff_t) -1);
+        carried = signal("");
+        pointer = signal(Point.init);
+
+        Node pinned = column()();
+        effect(() {
+            Pin[] pins = layout.pins.get;
+            untracked(() { pinned.setChildren(entries(pins)); });
+        });
+        // Padded inside, so the scroll bar sits at the edge and covers less of the pins.
+        list = scroll()(pad(x: 8, y: 0)(pinned));
+        node = panel("bar")(column(gap: 4)(
+            expanded(list),
+            pad(x: 8, y: 0)(column(gap: 4)(
+                viewTile(View.more, () => layout.pins.get.canFind(Pin(layout.view.get)) == false),
+                selfTile(),
+            )),
+        ));
+    }
+
+    /// Lets `t` be dragged onto the bar as `p`, named `name`.
+    void drags(Tile t, Pin p, string name)
+    {
+        t.onDrag = (Point at) {
+            held = p;
+            batch(() {
+                carried.set(name);
+                pointer.set(at);
+                slot.set(slotAt(at));
+            });
+        };
+        t.onDragEnd = (bool dropped) {
+            ptrdiff_t to = slot.peek;
+            batch(() {
+                carried.set("");
+                slot.set(-1);
+                if (dropped && to >= 0)
+                    layout.pins.set(placePin(layout.pins.peek, held, to));
+            });
+        };
+    }
+
+    /// `window` with the name of what is dragged over it, beside the pointer.
+    Node withGhost(Node window)
+    {
+        Label name = label(() => carried.get, "strong");
+        Padding ghost = pad()(column(cross: CrossAlign.start)(panel("ghost")(name)));
+        Node all = stack(x: CrossAlign.stretch, y: CrossAlign.stretch)(window);
+        // On top it would take every press, so it is there only during a drag.
+        effect(() { all.setChildren(carried.get.length > 0 ? [window, ghost] : [window]); });
+        effect(() {
+            Point p = pointer.get;
+            ghost.insets = Insets(p.x + 14, p.y + 14, 0, 0);
+            ghost.markNeedsLayout();
+        });
+        return all;
+    }
+
+    /// Slot between the pins a drop at `at` goes to, or -1 off the bar.
+    private ptrdiff_t slotAt(Point at)
+    {
+        if (node.bounds.contains(at) == false)
+            return -1;
+        size_t i;
+        foreach (Tile t; tiles)
+        {
+            Rect b = t.bounds;
+            i += at.y > b.y + b.h / 2;
+        }
+        return i;
+    }
+
+    /// Tiles of `pins` with a mark between each two, lit where a drop goes.
+    private Node[] entries(Pin[] pins)
+    {
+        tiles = null;
+        Node[] nodes = [slotMark(0)];
+        foreach (size_t i, Pin p; pins)
+        {
+            Tile t = p.userId.length > 0 ? friendTile(p.userId)
+                : viewTile(p.view, ((View v) => () => layout.view.get == v)(p.view));
+            tiles ~= t;
+            nodes ~= [new TextSized(float.nan, pinHeight, t), slotMark(i + 1)];
+        }
+        return nodes;
+    }
+
+    /// Line in slot `i`, shown while a drop would go there.
+    private Node slotMark(size_t i)
+    {
+        Panel mark = panel()(row()());
+        effect(() {
+            string v = slot.get == i ? "slot" : null;
+            if (mark.variant == v)
+                return;
+            mark.variant = v;
+            mark.markNeedsPaint();
+        });
+        return sized(h: 4)(mark);
+    }
+
+    /// Tile with `picture` over `caption`, lit while `on`.
+    private Tile barTile(Node picture, Node caption, bool delegate() on, void delegate() press)
+    {
+        Tile t = new Tile(column(gap: 3, cross: CrossAlign.center)(
+            spacer(), sized(h: 30)(row(cross: CrossAlign.center)(picture)), caption, spacer()), "bar", press);
+        effect(() { t.setVariant(on() ? "barOn" : "bar"); });
+        return t;
+    }
+
+    /// Tile opening view `v`, with the unread count on the inbox, or on MORE while the inbox is not pinned.
+    private Tile viewTile(View v, bool delegate() on)
+    {
+        IconView glyph = iconView(viewIcon(v), 26, "nav");
+        Label caption = label(v == View.diagnostics ? "DIAG" : viewTitle(v).toUpper, "nav");
+        effect(() {
+            string look = on() ? "navActive" : "nav";
+            caption.setVariant(look);
+            glyph.variant = look;
+            glyph.markNeedsPaint();
+        });
+        size_t unread()
+        {
+            bool here = v == View.inbox || (v == View.more && layout.pins.get.canFind(Pin(View.inbox)) == false);
+            return here ? unseen(link.inbox.get) : 0;
+        }
+        Panel pill = panel()(label(() => unread() == 0 ? "" : unread() > 99 ? "99+" : unread().to!string, "badge"));
+        effect(() {
+            string look = unread() > 0 ? "badge" : null;
+            if (pill.variant == look)
+                return;
+            pill.variant = look;
+            pill.markNeedsLayout();
+        });
+        // Badge in a side slot, out of the glyph's width, so the glyph centers like the others.
+        Tile t = barTile(expanded(row(cross: CrossAlign.start)(spacer(), glyph, expanded(row()(pill)))), caption, on,
+            () { go(v); });
+        t.accessName = viewTitle(v);
+        t.setTooltip(viewTip(v));
+        if (v != View.more)
+            drags(t, Pin(v), viewTitle(v));
+        return t;
+    }
+
+    /// Tile opening the pane of friend `userId`: their face, status and name.
+    private Tile friendTile(string userId)
+    {
+        Computed!FriendInfo friend = computed(() => rosterFriend(link.roster.get, userId));
+        string name()
+        {
+            return friend.get.displayName.length > 0 ? friend.get.displayName : "Friend";
+        }
+        bool on()
+        {
+            return layout.aside.get == userId;
+        }
+        Node face = stack()(
+            faceView(30, "face", () => FaceLook(true, name(), link.face(friend.get.imageFileId,
+                friend.get.imageVersion, ROW_FACE_SIZE, rowFacePixels))),
+            aligned(x: CrossAlign.end, y: CrossAlign.end)(statusDot(() => statusVariant(friend.get.status), 12)),
+        );
+        Label caption = label(() => shortCaption(name(), 10), "nav");
+        effect(() { caption.setVariant(on() ? "navActive" : "nav"); });
+        Tile t = barTile(face, caption, &on, () { layout.aside.set(on() ? "" : userId); });
+        effect(() {
+            t.accessName = name();
+            t.setTooltip(name());
+            drags(t, Pin.friend(userId), name());
+        });
+        return t;
+    }
+
+    /// Tile opening your status.
+    private Node selfTile()
+    {
+        bool on()
+        {
+            return layout.aside.get == selfKey;
+        }
+        Node face = stack()(
+            selfFace(link, 40, "face", ROW_FACE_SIZE, rowFacePixels),
+            aligned(x: CrossAlign.end, y: CrossAlign.end)(statusDot(() => statusVariant(link.selfStatus.get), 14)),
+        );
+        Label caption = label("STATUS", "nav");
+        effect(() { caption.setVariant(on() ? "navActive" : "nav"); });
+        Tile t = new Tile(column(gap: 4, cross: CrossAlign.center)(face, caption), "bar",
+            () { layout.aside.set(on() ? "" : selfKey); });
+        effect(() { t.setVariant(on() ? "barOn" : "bar"); });
+        t.accessName = "Your status";
+        effect(() {
+            t.setTooltip(pieces([link.selfName.get, statusName(link.selfStatus.get), link.selfDescription.get]));
+        });
+        return t;
+    }
+}
+
+/// Tooltip of view `v` on the bar.
+private string viewTip(View v)
+{
+    switch (v)
+    {
+    case View.online: return "Friends online, by instance";
+    case View.inbox:  return "Notifications, requests and invites";
+    case View.feed:   return "What your friends are doing, as it happens";
+    case View.stuff:  return "Gallery, icons, stickers, emoji, prints and items";
+    case View.more:   return "Every view, and what to pin here";
+    default:          return null;
+    }
 }
 
 // Sign-in
@@ -309,52 +779,6 @@ private string codeHint(string method)
     case "otp":      return "Enter one of your recovery codes.";
     default:         return "Enter your two-factor code.";
     }
-}
-
-/// Button choosing page `p` of `page`: `icon` over `title`, a bar under it while chosen, and a pill on the icon
-/// while `count` is above zero. The caption shows only while `captioned`, and the tooltip `tip` leads with
-/// `title` while it does not.
-private Node navButton(Signal!size_t page, Page p, string title, string tip, Icon icon, Computed!bool captioned,
-    size_t delegate() count = null)
-{
-    IconView glyph = iconView(icon, 28, "nav");
-    Label caption = label(title, "nav");
-    Panel mark = panel()(row()());
-    effect(() {
-        bool on = page.get == p;
-        caption.setVariant(on ? "navActive" : "nav");
-        glyph.variant = on ? "navIcon" : "nav";
-        glyph.markNeedsPaint();
-        mark.variant = on ? "navMark" : null;
-        mark.markNeedsPaint();
-    });
-    Node top = glyph;
-    if (count !is null)
-    {
-        Panel pill = panel()(label(() => count() == 0 ? "" : count() > 99 ? "99+" : count().to!string, "badge"));
-        effect(() {
-            string v = count() > 0 ? "badge" : null;
-            if (pill.variant != v)
-            {
-                pill.variant = v;
-                pill.markNeedsLayout();
-            }
-        });
-        // Badge in a side slot, out of the glyph's width, so the glyph centers like the others.
-        top = row(cross: CrossAlign.start)(spacer(), glyph, expanded(row()(pill)));
-    }
-    Node face = column(gap: 6, cross: CrossAlign.center)(top, caption);
-    ListItem item = listItem(onClick: () { page.set(p); })(face);
-    item.accessName = title;
-    effect(() {
-        bool wide = captioned.get;
-        face.setChildren(wide ? [top, caption] : [top]);
-        item.setTooltip(wide ? tip : title ~ ": " ~ tip);
-    });
-    return column()(
-        item,
-        sized(h: 4)(mark),
-    );
 }
 
 /// Icon from white PNG `png`, drawn in the text color. None when it does not decode.
@@ -534,6 +958,7 @@ private Node feedPage(Link link, Tree tree, WindowLayout layout, Host host)
         if (seq != 0 && link.feed.get.canFind!((FeedRow r) => r.seq == seq) == false)
             chosen.set(0);
     });
+    onePane(layout, View.feed, () => chosen.get != 0, () { chosen.set(0); });
     return column()(
         panel("header")(row(gap: 16)(
             expanded(textBox(filter.query, placeholder: "Search names, events and details",
@@ -541,8 +966,12 @@ private Node feedPage(Link link, Tree tree, WindowLayout layout, Host host)
             button("FILTER", onClick: openFilter, variant: "field", tooltip: "Event types to show"),
         )),
         expanded(besidePane(layout, expanded(feed), () => chosen.get != 0 ? pane : null)),
-        panel("footer")(row(gap: 16)(
-            expanded(label(() => feedCount(link, shown.get.length), "muted")),
+        panel("footer")(row(gap: 8)(
+            // Left out where the buttons need the room.
+            expanded(squeeze()(
+                fits(minW: 120)(label(() => feedCount(link, shown.get.length), "muted")),
+                row()(),
+            )),
             row(gap: 8)(
                 pagerButton(firstIcon, "Newest page, follows new events", () { goTo(0); }, () => anchor.get != 0),
                 pagerButton(Icon.chevronLeft, "Newer page", () { goTo(start.get > size ? start.get - size : 0); },
@@ -554,7 +983,7 @@ private Node feedPage(Link link, Tree tree, WindowLayout layout, Host host)
                 pagerButton(lastIcon, "Oldest page", () { goTo((shown.get.length - 1) / size * size); },
                     () => start.get + size < shown.get.length),
             ),
-            button("LOAD OLDER", onClick: () { link.fetchOlder(); },
+            button("LOAD OLDER", onClick: () { link.fetchOlder(); }, variant: "field",
                 enabled: () => link.connected.get && link.fetchingOlder.get == false && link.noOlder.get == false,
                 tooltip: "Fetch earlier events from vrcd-server"),
         )),
@@ -873,18 +1302,22 @@ private enum float minListWidth = 320;
 /// Narrowest a pane gets beside a list.
 private enum float minPaneWidth = 380;
 
-/// What follows the window size, shared by every page. Below `wide` the window is one thing at a time: a pane
-/// shows alone, and the page buttons lose their captions.
+/// What the views share: what is open, what is pinned, and how panes sit beside lists. Below `wide` a pane shows
+/// alone.
 private struct WindowLayout
 {
+    Signal!View view;       /// open view
+    Signal!(Pin[]) pins;    /// what the side bar holds
+    Signal!string aside;    /// pane the bar opened over the view's own: a user ID, `selfKey`, or empty
     Signal!float paneWidth; /// width of a pane beside a list, written by dragging the divider
     Computed!bool wide;     /// window fits a list and a pane side by side
 }
 
-/// Layout following the window of `host`.
-private WindowLayout windowLayout(Host host)
+/// Layout following the window of `host`, open on `view` with `pins` on the bar.
+private WindowLayout windowLayout(Host host, View view, Pin[] pins)
 {
-    return WindowLayout(signal(paneWidth), host.breakpoint(minW: minListWidth + minPaneWidth + 1));
+    return WindowLayout(signal(view), signal(pins), signal(""), signal(paneWidth),
+        host.breakpoint(minW: barWidth + minListWidth + minPaneWidth + 1));
 }
 
 /// Width of the name column in a roster row, ahead of the status message.
@@ -972,14 +1405,14 @@ unittest
     assert(paneKind(ruleKey ~ "rule_a") == PaneKind.rule && paneKind(newRuleKey ~ "rule_a") == PaneKind.rule);
 }
 
-/// `list` with the pane for what `chosen` names beside it while `open` allows one, or always without it, behind
-/// a divider sized by `layout`. In a window too narrow for both, the pane shows alone until its CLOSE. Block,
-/// unfriend, leave and deleting a rule arm into `armed`.
-private Node withPane(Link link, WindowLayout layout, Node list, Signal!string chosen, Signal!string armed,
-    bool delegate() open = null)
+/// `list` of view `view` with the pane for what `chosen` names beside it, behind a divider sized by `layout`. In a
+/// window too narrow for both, the pane shows alone until its CLOSE. Block, unfriend, leave and deleting a rule
+/// arm into `armed`.
+private Node withPane(Link link, WindowLayout layout, View view, Node list, Signal!string chosen,
+    Signal!string armed)
 {
     Node[PaneKind.max + 1] panes;
-    panes[PaneKind.person] = friendPane(link, chosen, armed);
+    panes[PaneKind.person] = friendPane(link, chosen, armed, layout.pins);
     panes[PaneKind.instance] = instancePane(link, chosen);
     panes[PaneKind.group] = groupPane(link, chosen, armed);
     panes[PaneKind.post] = postPane(link, chosen);
@@ -987,9 +1420,21 @@ private Node withPane(Link link, WindowLayout layout, Node list, Signal!string c
     panes[PaneKind.admin] = adminPane(link, chosen, armed);
     foreach (ref Node p; panes[PaneKind.person .. $])
         p = expanded(p);
-    return besidePane(layout, list, () {
-        PaneKind k = paneKind(chosen.get);
-        return k != PaneKind.none && (open is null || open()) ? panes[k] : null;
+    onePane(layout, view, () => chosen.get.length > 0, () { chosen.set(""); });
+    return besidePane(layout, list, () => panes[paneKind(chosen.get)]);
+}
+
+/// Keeps the pane of view `view` and the one the bar opens from showing at once, the later one staying. `open` is
+/// whether the view has its pane open and `close` closes it.
+private void onePane(WindowLayout layout, View view, bool delegate() open, void delegate() close)
+{
+    effect(() {
+        if (layout.aside.get.length > 0 && layout.view.peek == view)
+            untracked(close);
+    });
+    effect(() {
+        if (open() && layout.view.get == view)
+            layout.aside.set("");
     });
 }
 
@@ -1033,7 +1478,7 @@ private Node onlinePage(Link link, WindowLayout layout)
         key: (RosterRow r) => r.key,
         row: (RosterRow delegate() r) => rosterRow(link, r, chosen))));
     Flexible page = expanded(column()(rosterHeader(link), list));
-    return withPane(link, layout, page, chosen, armed);
+    return withPane(link, layout, View.online, page, chosen, armed);
 }
 
 /// Count of friends online over the roster, with REFRESH.
@@ -1196,8 +1641,8 @@ private FriendSubject friendSubject(Link link, string userId)
 
 /// Pane of the friend `chosen` names: who they are, the profile behind them, your note, HISTORY, OPEN and
 /// SELF-INVITE when they stand in an instance that can be joined, NOTIFY WHEN ONLINE, then mute, block and
-/// unfriend, armed into `armed`. Rebuilt only when what it shows changes.
-private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
+/// unfriend, armed into `armed`. A friend can be put in `pins`. Rebuilt only when what it shows changes.
+private Node friendPane(Link link, Signal!string chosen, Signal!string armed, Signal!(Pin[]) pins)
 {
     Computed!FriendSubject subject = computed(() {
         string c = chosen.get;
@@ -1208,7 +1653,7 @@ private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
     effect(() {
         FriendSubject s = subject.get;
         untracked(() {
-            head.setChildren(friendLines(link, s, chosen));
+            head.setChildren(friendLines(link, s, chosen, pins));
             tail.setChildren(friendActions(link, s, armed));
         });
     });
@@ -1217,13 +1662,17 @@ private Node friendPane(Link link, Signal!string chosen, Signal!string armed)
         column(gap: 10)(head, noteSlot(link, chosen), historySlot(link, chosen), tail))));
 }
 
-/// Who `s` is and what their profile says, at the top of the pane. CLOSE empties `chosen`.
-private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen)
+/// Who `s` is and what their profile says, at the top of the pane. CLOSE empties `chosen`, and a friend gets a
+/// button for `pins`.
+private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen, Signal!(Pin[]) pins)
 {
     ProfileView v = s.view;
     string name = v.displayName.length > 0 ? v.displayName : v.userId;
     string fileId = v.imageFileId;
     long fileVersion = v.imageVersion;
+    Node[] corner = [button("CLOSE", onClick: () { chosen.set(""); }, variant: "field")];
+    if (v.hasSnapshot && isDebugUser(v.userId) == false)
+        corner ~= pinButton(pins, Pin.friend(v.userId), name);
     Node[] lines = [
         row(gap: 16, cross: CrossAlign.start)(
             faceView(paneFace, "faceLarge",
@@ -1236,7 +1685,7 @@ private Node[] friendLines(Link link, FriendSubject s, Signal!string chosen)
                     expanded(label(prettyPlatform(v.platform), "muted")),
                 ),
             )),
-            button("CLOSE", onClick: () { chosen.set(""); }, variant: "field"),
+            column(gap: 8, cross: CrossAlign.end)(corner),
         ),
     ];
     if (v.statusDescription.length > 0)
@@ -1765,8 +2214,8 @@ private Node statusDot(string v)
     return sized(w: statusDotSize, h: statusDotSize)(panel(v)(new Fixed(Size.init)));
 }
 
-/// Status dot following the panel variant `v` returns, blank on null.
-private Node statusDot(string delegate() v)
+/// Status dot `side` across following the panel variant `v` returns, blank on null.
+private Node statusDot(string delegate() v, float side = statusDotSize)
 {
     Panel disc = panel()(new Fixed(Size.init));
     effect(() {
@@ -1777,7 +2226,7 @@ private Node statusDot(string delegate() v)
             disc.markNeedsPaint();
         }
     });
-    return sized(w: statusDotSize, h: statusDotSize)(disc);
+    return sized(w: side, h: side)(disc);
 }
 
 /// Label and dot variant for VRChat status `s`.
@@ -1830,7 +2279,7 @@ private Node inboxPage(Link link, Tree tree, WindowLayout layout)
         panel("header")(inboxHeader(link, newest, armed)),
         expanded(scroll()(body)),
     ));
-    return withPane(link, layout, cards, chosen, armed);
+    return withPane(link, layout, View.inbox, cards, chosen, armed);
 }
 
 /// What `armed` holds while DISMISS ALL waits on a confirm.
@@ -2230,10 +2679,9 @@ private struct StuffRow
 
 /// Your uploads, prints and items, a section at a time under a strip, in a grid of pictures. A picture opens its
 /// pane beside the grid. A PNG dropped on the window or picked with CHOOSE FILE goes into `picked`, uploaded to
-/// the open section with UPLOAD, `first` at the start. Sections are listed once `visible` and the link allow, and
-/// again after a change.
-private Node stuffPage(Link link, WindowLayout layout, Host host, Signal!string picked, bool delegate() visible,
-    size_t first)
+/// the open section with UPLOAD, `first` at the start. Sections are listed once the view is open and the link
+/// allows, and again after a change.
+private Node stuffPage(Link link, WindowLayout layout, Host host, Signal!string picked, size_t first)
 {
     Signal!size_t section = signal(first);
     Signal!string chosen = signal(""); /// open pane, see `fileKey`
@@ -2253,7 +2701,8 @@ private Node stuffPage(Link link, WindowLayout layout, Host host, Signal!string 
     effect(() {
         InvSection s = open();
         Shelf sh = link.shelves[s].get;
-        if (visible() && link.connected.get && sh.loading == false && (sh.loaded == false || sh.stale))
+        if (layout.view.get == View.stuff && link.connected.get && sh.loading == false
+            && (sh.loaded == false || sh.stale))
             untracked(() { link.listShelf(s); });
     });
     // An upload that went through is done with its file.
@@ -2268,8 +2717,8 @@ private Node stuffPage(Link link, WindowLayout layout, Host host, Signal!string 
         sent = now;
     });
     Computed!size_t across = computed(() {
-        float w = host.windowSize().w - 40 - scrollBar;
-        if (chosen.get.length > 0 && layout.wide.get)
+        float w = host.windowSize().w - barWidth - 40 - scrollBar;
+        if ((chosen.get.length > 0 || layout.aside.get.length > 0) && layout.wide.get)
             w -= layout.paneWidth.get + 8;
         size_t n = w > cellMinWidth ? cast(size_t)((w + cellGap) / (cellMinWidth + cellGap)) : 1;
         return min(n, cellsMax);
@@ -2280,6 +2729,7 @@ private Node stuffPage(Link link, WindowLayout layout, Host host, Signal!string 
         row: (StuffRow delegate() r) => stuffLine(link, r, &open, chosen)))));
     Node list = column()(stuffHeader(link, host, &open, picked, note, chosen), grid);
     Node pane = expanded(stuffPane(link, &open, chosen, armed));
+    onePane(layout, View.stuff, () => chosen.get.length > 0, () { chosen.set(""); });
     Node body = besidePane(layout, expanded(list), () => chosen.get.length > 0 ? pane : null);
     return column()(tabBar(() => shelfStrip(link), section), expanded(body));
 }
@@ -2687,43 +3137,13 @@ private Node[] stuffLines(Link link, StuffSubject s, Signal!string chosen, Signa
 /// Width of the buttons down a tools pane, so their notes line up.
 private enum float toolButtonWidth = 280;
 
-/// TOOLS sections, in strip order.
-private enum Tool : size_t { friends, muted, blocked, groups, rules, pictures, other, diagnostics }
-
-/// Strip of sections over the one chosen: the whole friends list, the people VRChat mutes and blocks for you,
-/// your groups, the notification rules, pictures, the rest of the tools, and diagnostics. `tool` is the open one,
-/// `dropped` the files dropped on the window and `host` takes copies of the log.
-/// A row in the first five opens its person, group or rule in the pane beside the list, `pane` at the start.
-private Node toolsPage(Link link, WindowLayout layout, Host host, Signal!size_t tool, Signal!(string[]) dropped,
-    string pane)
+/// View `view` over the list `list` makes, whose rows open their person, group or rule into the signal it is
+/// given. `pane` is the one open at the start.
+private Node listPage(Link link, WindowLayout layout, View view, string pane, Node delegate(Signal!string) list)
 {
     Signal!string chosen = signal(pane); /// open pane, see `paneKind`
-    Signal!string armed = signal("");  /// what waits on a confirm, see `manageLines`
-    Node[] sections = [friendList(link, chosen), moderatedList(link, chosen, false),
-        moderatedList(link, chosen, true), groupList(link, chosen), ruleList(link, chosen),
-        scroll()(pagePad()(column(gap: 16)(picturesPane(), stripPane(dropped)))),
-        scroll()(pagePad()(column(gap: 16)(videoPane(tool), dapPane(link)))),
-        diagnosticsSection(link, host)];
-    foreach (ref Node s; sections)
-        s = expanded(s);
-    Node holder = column()();
-    effect(() { holder.setChildren([sections[tool.get]]); });
-    Node body = withPane(link, layout, expanded(holder), chosen, armed, () => tool.get <= Tool.rules);
-    return column()(tabBar(() => toolTitles(link, dropped), tool), expanded(body));
-}
-
-/// Strip titles, each list counted once it has landed, and PICTURES by the files in `dropped`.
-private string[] toolTitles(Link link, Signal!(string[]) dropped)
-{
-    string counted(string title, bool landed, size_t n)
-    {
-        return landed && n > 0 ? format("%s  %d", title, n) : title;
-    }
-    bool mods = link.moderationsLoaded.get;
-    return [counted("FRIENDS", true, link.roster.get.all.length), counted("MUTED", mods, link.muted.get.length),
-        counted("BLOCKED", mods, link.blocked.get.length), counted("GROUPS", link.groupsLoaded.get,
-        link.groups.get.length), counted("RULES", link.rulesLoaded.get, link.rules.get.length),
-        counted("PICTURES", true, dropped.get.length), "OTHER", "DIAGNOSTICS"];
+    Signal!string armed = signal("");    /// what waits on a confirm, see `manageLines`
+    return withPane(link, layout, view, expanded(list(chosen)), chosen, armed);
 }
 
 /// Every friend, online or not, by name and narrowed by a search. A row opens their pane into `chosen`.
@@ -4263,13 +4683,13 @@ private size_t stripCopies(string[] paths, out string[] left, out string why)
     return done;
 }
 
-/// VRChat's bundled yt-dlp and ENABLE or DISABLE, read again each time `tool` opens OTHER.
-private Node videoPane(Signal!size_t tool)
+/// VRChat's bundled yt-dlp and ENABLE or DISABLE, read again each time `visible` turns true.
+private Node videoPane(bool delegate() visible)
 {
     Signal!YtdlpState state = signal(queryYtdlpState());
     Signal!string outcome = signal("");
     effect(() {
-        if (tool.get != Tool.other)
+        if (visible() == false)
             return;
         state.set(queryYtdlpState());
         outcome.set("");
@@ -4847,17 +5267,22 @@ private Node statusPane(Link link)
     foreach (string s; pickableStatuses)
         rows ~= statusRow(link, staged, s);
     Label outcome = label(() => link.statusPending.get ? "Sending" : link.statusError.get.length > 0
-        ? "Failed: " ~ link.statusError.get : tooLong() ? "Too long" : "");
+        ? "Failed: " ~ link.statusError.get : tooLong() ? "Too long" : "", wrap: true);
     effect(() { outcome.setVariant(link.statusError.get.length > 0 || tooLong() ? "error" : "muted"); });
 
     return panel("pane")(column(gap: 10)(
         label("STATUS", "heading"),
         hrule(),
         column(gap: 2)(rows),
-        formRow("Message", row(gap: 12)(
+        row(gap: 12)(
+            expanded(label("Message", "muted")),
+            label(() => format("%d/%d", count(message.get), statusMessageMax), "monoMuted"),
+        ),
+        row(gap: 8)(
             expanded(textBox(message, placeholder: "What you are up to", accessName: "Status message")),
-            sized(w: 72)(label(() => format("%d/%d", count(message.get), statusMessageMax), "monoMuted")),
-        )),
+            button("CLEAR", onClick: () { message.set(""); }, enabled: () => message.get.length > 0,
+                variant: "field", tooltip: "Empty the message, sent with SET STATUS"),
+        ),
         row(gap: 16)(
             button("SET STATUS", onClick: () { link.setStatus(staged.peek, message.peek); }, variant: "primary",
                 enabled: () => link.connected.get && link.statusPending.get == false && tooLong() == false
@@ -4869,10 +5294,8 @@ private Node statusPane(Link link)
                     message.set(link.selfDescription.peek);
                 });
             }, enabled: () => staged.get != link.selfStatus.get || message.get != link.selfDescription.get),
-            button("CLEAR", onClick: () { message.set(""); }, enabled: () => message.get.length > 0,
-                tooltip: "Empty the message, sent with SET STATUS"),
-            outcome,
         ),
+        outcome,
     ));
 }
 

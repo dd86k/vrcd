@@ -185,27 +185,81 @@ fillHover = red.800
 fillPressed = red.900
 text = red.400
 
-# Page buttons under the top bar.
-[panel.nav]
-bottomLine = gray.750
+# Side bar.
+[panel.bar]
+fill = gray.950
+padY = 6
 
-[panel.navMark]
+# Where a dragged pin lands.
+[panel.slot]
 fill = blue.500
+radius = 2
+
+# Name under the pointer while a pin is dragged.
+[panel.ghost]
+fill = gray.700
+border = gray.500
+borderWidth = 1
+radius = 8
+padX = 12
+padY = 8
+
+[button.bar]
+fill = #00000000
+fillHover = #ffffff0a
+fillPressed = #ffffff05
+padX = 0
+padY = 8
+minWidth = 0
+
+[button.barOn]
+fill = #ffffff16
+fillHover = #ffffff1c
+fillPressed = #ffffff10
+padX = 0
+padY = 8
+minWidth = 0
 
 [text.nav]
 font = uiStrong
-size = 18
+size = 13
 color = gray.400
 
 [text.navActive]
 font = uiStrong
-size = 18
+size = 13
 color = gray.100
 
-[text.navIcon]
-color = blue.400
+# Square card in MORE.
+[button.card]
+fill = gray.800
+fillHover = gray.750
+fillPressed = gray.850
+padX = 14
+padY = 14
+minWidth = 0
 
-# Unread count over the INBOX page button.
+# Square icon button, such as the pin in the corner of a card.
+[button.corner]
+fill = #00000000
+fillHover = gray.700
+fillPressed = gray.750
+padX = 10
+padY = 10
+iconSize = 24
+minWidth = 0
+
+[button.cornerOn]
+fill = gray.100
+fillHover = white
+fillPressed = gray.300
+icon = gray.950
+padX = 10
+padY = 10
+iconSize = 24
+minWidth = 0
+
+# Unread count over INBOX on the side bar.
 [panel.badge]
 fill = red.400
 radius = 11
@@ -299,7 +353,7 @@ focus = blue.500
 padX = 16
 padY = 10
 
-# Section strip atop TOOLS.
+# Section strip atop STUFF.
 [tabs]
 line = gray.750
 tabHover = #ffffff0a
@@ -339,7 +393,7 @@ hoverThickness = 3
 grab = 20
 knobSize = 28
 
-# Self and link state along the bottom.
+# Link state along the bottom, while not live.
 [panel.status]
 fill = gray.800
 topLine = gray.950

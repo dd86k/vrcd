@@ -26,7 +26,7 @@ Settings are persisted to `~/.config/vrcd/settings.json` (Linux) or `%APPDATA%/v
 the event cursor of each connection profile included, so a restart catches up from where it left off.
 
 The tray icon is off by default. `--tray` turns it on for one run, and
-SETTINGS > PREFERENCES turns it on for good. On Linux it needs GTK 3 and
+Settings > PREFERENCES turns it on for good. On Linux it needs GTK 3 and
 libayatana-appindicator3 (or libappindicator3), and on GNOME the AppIndicator
 extension.
 
@@ -93,11 +93,12 @@ what depends on a signal that moved is laid out and drawn again.
 |--------|---------|
 | `main.d` | Options, logging, the window and its loop |
 | `link.d` | Link to vrcd-server: settings, connection, log watcher, and the signals the views read |
-| `views.d` | FEED, ONLINE, INBOX, PROFILE, STUFF, TOOLS and SETTINGS, and the sign-in dialogs |
+| `views.d` | The side bar, the views and their panes, MORE, and the sign-in dialogs |
+| `bar.d`, `tile.d` | What is pinned to the side bar, and the tile that can be dragged onto it |
 | `vrcd.theme` | Built-in theme |
 | `fonts.d`, `fontpref.d` | Font files on the system, and the font setting |
 | `faces.d`, `imagedisk.d` | Profile pictures, and pictures kept on disk across restarts |
-| `tray.d`, `logring.d` | Tray icon, and the log lines TOOLS > DIAGNOSTICS shows |
+| `tray.d`, `logring.d` | Tray icon, and the log lines Diagnostics shows |
 | `connection.d`, `stream.d`, `embedded.d` | JSON-L connection over TCP, TLS, or a pipe to an embedded vrcd-server |
 | `state.d` | Message queue and the types the connection, link and views share |
 | `profiles.d`, `groups.d`, `content.d`, `inbox.d`, `feeddetail.d` | Profiles, groups, STUFF, inbox and feed entries as vrcd-server hands them out |

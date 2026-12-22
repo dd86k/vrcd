@@ -774,6 +774,7 @@ final class Link
         disk.tray = saved.tray;
         disk.feedPageSize = saved.feedPageSize;
         disk.inboxNewestFirst = saved.inboxNewestFirst;
+        disk.pins = saved.pins;
         saveSettings(disk);
     }
 

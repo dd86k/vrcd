@@ -106,6 +106,9 @@ struct Settings
     // Inbox draws newest first (stored oldest first either way).
     bool inboxNewestFirst;
 
+    // Views and friends on the side bar, top to bottom, see desktop.bar.
+    string[] pins = ["online", "inbox", "feed", "stuff"];
+
     /// The profile in use. Never out of range: an empty list gets a default
     /// entry and an index past the end falls back to the first.
     ref Profile active()
@@ -353,6 +356,14 @@ Settings loadSettings()
                         s.feedColumns ~= feedColumnFromJSON(jc);
         if (const(JSONValue) *jinbox_newest_first = "inbox_newest_first" in json)
             s.inboxNewestFirst = jinbox_newest_first.type == JSONType.true_;
+        if (const(JSONValue) *jpins = "pins" in json)
+            if (jpins.type == JSONType.array)
+            {
+                s.pins = null;
+                foreach (ref const(JSONValue) jp; jpins.array)
+                    if (jp.type == JSONType.string)
+                        s.pins ~= jp.str;
+            }
     }
     catch (Exception e)
     {
@@ -444,6 +455,7 @@ void saveSettings(Settings s)
             json["feed_columns"] = columnArr;
         json["inbox_newest_first"] = s.inboxNewestFirst;
         json["tray"] = s.tray;
+        json["pins"] = s.pins;
 
         write(path, json.toPrettyString());
         logInfo("Settings saved to %s", path);

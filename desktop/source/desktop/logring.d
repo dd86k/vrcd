@@ -1,4 +1,4 @@
-/// Recent log lines kept in memory, for TOOLS > DIAGNOSTICS.
+/// Recent log lines kept in memory, for Diagnostics.
 module desktop.logring;
 
 import core.sync.mutex : Mutex;

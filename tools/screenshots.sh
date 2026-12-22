@@ -65,6 +65,7 @@ fi
 # NAME=PAGE, matching basic.json.
 if [ $# -eq 0 ]; then
     set -- \
+        more=more \
         feed=feed \
         online=online \
         inbox=inbox \
@@ -74,14 +75,14 @@ if [ $# -eq 0 ]; then
         stuff-emoji=stuff:emoji \
         stuff-prints=stuff:prints \
         stuff-items=stuff:items \
-        tools-friends=tools:friends \
-        tools-muted=tools:muted \
-        tools-blocked=tools:blocked \
-        tools-groups=tools:groups \
-        tools-rules=tools:rules \
-        tools-pictures=tools:pictures \
-        tools-other=tools:other \
-        tools-diagnostics=tools:diagnostics \
+        friends=friends \
+        muted=muted \
+        blocked=blocked \
+        groups=groups \
+        rules=rules \
+        pictures=pictures \
+        other=other \
+        diagnostics=diagnostics \
         profile=profile \
         settings=settings \
         user-friend=user:usr_00000000-0000-4000-8000-000000000001 \
