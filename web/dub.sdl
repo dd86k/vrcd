@@ -6,7 +6,7 @@ copyright "Copyright © 2026, dd86k <dd@dax.moe>"
 license "BSD-3-Clause-Clear"
 
 dependency "ddlogger" repository="git+https://github.com/dd86k/ddlogger.git" version="dcab663a80d496c1d3c7fee4c406ed7f763e5fdb"
-dependency "ddhttpd" repository="git+https://github.com/dd86k/ddhttpd.git" version="5d5b9709fabb349e6dbba55dd52cc61767fdc653"
+dependency "ddhttpd" repository="git+https://github.com/dd86k/ddhttpd.git" version="4dedba22354e95d1acb17b31fced82f30d338c27"
 
 # ".." for VERSION
 stringImportPaths ".."

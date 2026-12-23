@@ -62,12 +62,18 @@ system: one secret, sessions in memory, all of them lost on restart.
 
 - `POST /login` compares the submitted secret in constant time and sets
   `vrcd_session` (HttpOnly, SameSite=Strict, 12 hour lifetime).
-- WebSockets get a second mechanism. ddhttpd upgrades the connection before the
-  handler runs and `WebSocketConnection` exposes no request headers, so the
-  cookie cannot be read there. The page trades it at `/api/wsticket` for a
-  single-use ticket with a 30 second lifetime, and puts that in the socket path.
-  A ticket that leaks into a log or a referrer is worthless seconds later, which
-  the secret itself would not be.
+- WebSockets get a second mechanism. The page trades the cookie at
+  `/api/wsticket` for a single-use ticket with a 30 second lifetime, and puts
+  that in the socket path. A ticket that leaks into a log or a referrer is
+  worthless seconds later, which the secret itself would not be.
+- WebSockets are also same-origin only: ddhttpd answers 403 when a browser's
+  `Origin` does not name the same host and port as `Host`. This applies without
+  `--web-secret` too. Clients that send no `Origin` are let through to the
+  ticket check.
+
+> **Note:** a reverse proxy has to pass the original `Host`, port included, or
+> the page loads but live updates never connect. For nginx:
+> `proxy_set_header Host $http_host;`
 
 Without `--web-secret` every route is open and the server says so at startup.
 There is no logout route yet; clearing the cookie is the workaround.
