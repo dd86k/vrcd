@@ -67,7 +67,7 @@ import vrcd.vrcx;
 /// 23 = `world` replies carry `success` and the `world` details,
 /// 24 = user notes (`set_note`, `user_note`),
 /// 25 = user history (`get_user_history`, `user_history`), self location moves are stored.
-private enum int PROTOCOL_VERSION = 25;
+private enum int PROTOCOL_VERSION = 26;
 
 /// `server_state` key holding the promotion rules as a JSON array.
 private enum string PROMOTION_RULES_KEY = "promotion_rules";
@@ -1272,7 +1272,7 @@ class APIServer
     /// catch up again. For after the event history has been rewritten.
     void resetEvents()
     {
-        string line = buildEventsReset(store.bumpEventsEpoch());
+        string line = buildEventsReset(store.bumpEventsEpoch()).toString() ~ "\n";
 
         clientsMutex.lock();
         scope(exit) clientsMutex.unlock();
@@ -1545,6 +1545,8 @@ private class ClientHandler
     private bool trusted;
     /// Fired once the connection ends. Only the stdio client sets it.
     void delegate() onClosed;
+    /// `request_id` of the message being handled, or empty. Only the connection's own thread uses it.
+    private string requestId;
     private Mutex sendMutex;
     private Mutex pongMutex;
     private MonoTime lastPongAt;
@@ -1661,9 +1663,13 @@ private class ClientHandler
 
     void processMessage(string line)
     {
+        requestId = null;
         try
         {
             JSONValue msg = parseJSON(line);
+            if (const(JSONValue)* v = "request_id" in msg)
+                if (v.type == JSONType.string)
+                    requestId = v.str;
             string type;
             if (const(JSONValue)* v = "type" in msg)
                 type = v.str;
@@ -1674,358 +1680,149 @@ private class ClientHandler
                 logDebugging("processMessage: type=%s authenticated=%s len=%d",
                     type, authenticated, line.length);
 
+            if (authenticated == false && type != "auth" && type != "pong")
+            {
+                sendError("Not authenticated");
+                return;
+            }
+
             switch (type)
             {
                 case "auth":
                     handleAuth(msg);
                     break;
                 case "catch_up":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleCatchUp(msg);
                     break;
                 case "fetch_older":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleFetchOlder(msg);
                     break;
                 case "status":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
-                    sendLine(server.buildStatusMessage().toString() ~ "\n");
+                    reply(server.buildStatusMessage());
                     break;
                 case "get_friends":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetFriends();
                     break;
                 case "refresh_friends":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleRefreshFriends();
                     break;
                 case "get_world":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetWorld(msg);
                     break;
                 case "get_user":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetUser(msg);
                     break;
                 case "get_user_history":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetUserHistory(msg);
                     break;
                 case "get_moderations":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetModerations();
                     break;
                 case "moderate_user":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleModerateUser(msg);
                     break;
                 case "unfriend":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleUnfriend(msg);
                     break;
                 case "friend_request":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleFriendRequest(msg);
                     break;
                 case "get_groups":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetGroups();
                     break;
                 case "get_group":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetGroup(msg);
                     break;
                 case "get_group_announcement":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetGroupAnnouncement(msg);
                     break;
                 case "group_action":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGroupAction(msg);
                     break;
                 case "get_group_admin":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetGroupAdmin(msg);
                     break;
                 case "group_admin":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGroupAdmin(msg);
                     break;
                 case "get_notifications":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetNotifications();
                     break;
                 case "get_promotions":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
-                    sendLine(server.promotionRules.buildPromotionsMessage().toString() ~ "\n");
+                    reply(server.promotionRules.buildPromotionsMessage());
                     break;
                 case "set_promotions":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleSetPromotions(msg);
                     break;
                 case "notification_action":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleNotificationAction(msg);
                     break;
                 case "join_instance":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleJoinInstance(msg);
                     break;
                 case "set_status":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleSetStatus(msg);
                     break;
                 case "set_profile":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleSetProfile(msg);
                     break;
                 case "set_note":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleSetNote(msg);
                     break;
                 case "auth_response":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleAuthResponse(msg);
                     break;
                 case "dap_pair_start":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     if (server.dapPairTrigger)
                         server.dapPairTrigger();
                     else
                         sendError("Drop-a-Portal not configured");
                     break;
                 case "dap_pair_cancel":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     if (server.dapDelegator)
                         server.dapDelegator.cancel();
                     break;
                 case "import_begin", "import_events", "import_end", "import_abort",
                     "get_imports", "import_undo":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleImport(type, msg);
                     break;
                 case "get_stats":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetStats();
                     break;
                 case "get_files":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetFiles(msg);
                     break;
                 case "get_prints":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetPrints();
                     break;
                 case "get_inventory":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetInventory(msg);
                     break;
                 case "get_inventory_drops":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetInventoryDrops();
                     break;
                 case "get_image":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetImage(msg);
                     break;
                 case "get_badge_image":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleGetBadgeImage(msg);
                     break;
                 case "delete_file":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleDeleteFile(msg);
                     break;
                 case "delete_print":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleDeletePrint(msg);
                     break;
                 case "set_user_icon":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleSetUserIcon(msg);
                     break;
                 case "inventory_action":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleInventoryAction(msg);
                     break;
                 case "upload_image":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleUploadImage(msg);
                     break;
                 case "upload_print":
-                    if (authenticated == false)
-                    {
-                        sendError("Not authenticated");
-                        return;
-                    }
                     handleUploadPrint(msg);
                     break;
                 case "pong":
@@ -2055,7 +1852,7 @@ private class ClientHandler
                 "type": JSONValue("auth_ok"),
                 "server_version": JSONValue(PROTOCOL_VERSION),
             ]);
-            sendLine(resp.toString() ~ "\n");
+            reply(resp);
             // After auth_ok: broadcasts go to authenticated clients, and one
             // landing first would answer the handshake in its place.
             authenticated = true;
@@ -2103,7 +1900,7 @@ private class ClientHandler
                 "type": JSONValue("auth_error"),
                 "message": JSONValue("Invalid token"),
             ]);
-            sendLine(resp.toString() ~ "\n");
+            reply(resp);
             logWarn("Client auth failed");
         }
     }
@@ -2150,7 +1947,7 @@ private class ClientHandler
             if (v.type == JSONType.integer && v.integer != 0 && v.integer != epoch)
             {
                 logInfo("Client cursor is from epoch %d, now %d; resetting", v.integer, epoch);
-                sendLine(buildEventsReset(epoch));
+                reply(buildEventsReset(epoch));
                 return;
             }
         }
@@ -2185,7 +1982,7 @@ private class ClientHandler
                 "event_type": JSONValue(row[2]),
                 "content": vrcContent(row[3]),
             ]);
-            sendLine(eventMsg.toString() ~ "\n");
+            reply(eventMsg);
             if (firstId == 0)
                 firstId = id;
             if (id > lastId)
@@ -2206,7 +2003,7 @@ private class ClientHandler
             doneMsg["first_id"] = JSONValue(firstId);
             doneMsg["gap"] = JSONValue(gap);
         }
-        sendLine(doneMsg.toString() ~ "\n");
+        reply(doneMsg);
         logDebugging("handleCatchUp: sent %d events, firstId=%d lastId=%d gap=%s",
             rows.length, firstId, lastId, gap);
         logInfo("Client caught up to event #%d%s", lastId,
@@ -2259,7 +2056,7 @@ private class ClientHandler
                     "event_type": JSONValue(row[2].to!string),
                     "content": vrcContent(row[3].to!string),
                 ]);
-                sendLine(eventMsg.toString() ~ "\n");
+                reply(eventMsg);
                 oldestId = id;
                 ++sent;
             }
@@ -2271,7 +2068,7 @@ private class ClientHandler
             "oldest_id": JSONValue(oldestId),
             "count": JSONValue(sent),
         ]);
-        sendLine(doneMsg.toString() ~ "\n");
+        reply(doneMsg);
         logDebugging("handleFetchOlder: sent %d events, before=%d oldest=%d",
             sent, beforeId, oldestId);
     }
@@ -2339,7 +2136,7 @@ private class ClientHandler
             }
         }
 
-        sendLine(server.friendsTracker.buildFriendsMessage().toString() ~ "\n");
+        reply(server.friendsTracker.buildFriendsMessage());
     }
 
     /// Reply to `refresh_friends`: force a re-seed, the same full pull from
@@ -2373,7 +2170,7 @@ private class ClientHandler
             "started": JSONValue(started),
             "retry_after": JSONValue(retryAfter),
         ]);
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
 
         logDebugging("handleRefreshFriends: started=%s retry_after=%d",
             started, retryAfter);
@@ -2410,7 +2207,7 @@ private class ClientHandler
             resp["world"] = worldJSON(world);
         else
             resp["error"] = JSONValue(server.worldCache ? "World unavailable" : "No world cache");
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     /// Reply to `get_user`: one person's full profile -- bio, links, badges,
@@ -2446,7 +2243,7 @@ private class ClientHandler
                 result["error"] = JSONValue(error);
             else
                 result["user"] = profile;
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         // A group notification puts a group ID where a user ID goes, so this
@@ -2556,7 +2353,7 @@ private class ClientHandler
             result["error"] = JSONValue("No database");
         if ("error" in result)
         {
-            sendLine(result.toString() ~ "\n");
+            reply(result);
             return;
         }
 
@@ -2588,7 +2385,7 @@ private class ClientHandler
 
         result["success"] = JSONValue(true);
         result["history"] = history;
-        sendLine(result.toString() ~ "\n");
+        reply(result);
         logDebugging("handleGetUserHistory: user=%s rows=%d mine=%d",
             userId, theirs.length, mine.length);
     }
@@ -2614,13 +2411,12 @@ private class ClientHandler
                     "notifications": JSONValue.emptyArray,
                     "error": JSONValue(error),
                 ]);
-                sendLine(result.toString() ~ "\n");
+                reply(result);
                 return;
             }
         }
 
-        sendLine(server.notificationsTracker.buildNotificationsMessage()
-            .toString() ~ "\n");
+        reply(server.notificationsTracker.buildNotificationsMessage());
     }
 
     void handleNotificationAction(JSONValue msg)
@@ -2686,7 +2482,7 @@ private class ClientHandler
             ]);
             if (removed == false)
                 result["error"] = JSONValue(action == "hide" ? "Already dismissed" : "Only dismiss applies");
-            sendLine(result.toString() ~ "\n");
+            reply(result);
             if (removed)
             {
                 server.savePromoted();
@@ -2698,13 +2494,13 @@ private class ClientHandler
         if (server.httpClient is null || server.apiMutex is null)
         {
             // A result rather than an error, so the front-end releases the row it holds pending.
-            sendLine(JSONValue([
+            reply(JSONValue([
                 "type": JSONValue("notification_action_result"),
                 "notification_id": JSONValue(notifId),
                 "action": JSONValue(action),
                 "success": JSONValue(false),
                 "error": JSONValue(server.noClientError()),
-            ]).toString() ~ "\n");
+            ]));
             return;
         }
 
@@ -2854,7 +2650,7 @@ private class ClientHandler
             ]);
             if (success == false)
                 result["error"] = JSONValue("HTTP " ~ resp.code.to!string);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
 
             // Resolve the row in the server-side inbox now: VRChat's own
             // hide/response echo arrives whenever it arrives, and the other
@@ -2872,7 +2668,7 @@ private class ClientHandler
                 "success": JSONValue(false),
             ]);
             result["error"] = JSONValue(e.msg);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
     }
 
@@ -2951,7 +2747,7 @@ private class ClientHandler
             ]);
             if (success == false)
                 result["error"] = JSONValue("HTTP " ~ resp.code.to!string);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
         catch (Exception e)
         {
@@ -2961,7 +2757,7 @@ private class ClientHandler
                 "success": JSONValue(false),
             ]);
             result["error"] = JSONValue(e.msg);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
     }
 
@@ -3084,7 +2880,7 @@ private class ClientHandler
             {
                 result["error"] = JSONValue("HTTP " ~ resp.code.to!string);
             }
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
         catch (Exception e)
         {
@@ -3093,7 +2889,7 @@ private class ClientHandler
                 "success": JSONValue(false),
             ]);
             result["error"] = JSONValue(e.msg);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
     }
 
@@ -3129,7 +2925,7 @@ private class ClientHandler
             ]);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         // Reading a field is separate from it being empty: an empty bio is how
@@ -3426,7 +3222,7 @@ private class ClientHandler
             ]);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isUserId(userId) == false)
@@ -3489,27 +3285,21 @@ private class ClientHandler
     }
 
     /// Replace the promotion rules and re-broadcast them. Rejected as a whole
-    /// on any invalid rule, reported in the `promotions` reply. Both carry
-    /// the `request_id` the save came with, if any.
+    /// on any invalid rule, reported in the `promotions` reply. The
+    /// broadcast carries `requestId` for this client only.
     void handleSetPromotions(JSONValue msg)
     {
         JSONValue jrules;
         if (const(JSONValue)* v = "rules" in msg)
             jrules = *v;
-        string requestId;
-        if (const(JSONValue)* v = "request_id" in msg)
-            if (v.type == JSONType.string)
-                requestId = v.str;
 
         synchronized (server.promotionsSaveMutex)
         {
             if (string error = server.promotionRules.replace(jrules))
             {
-                JSONValue reply = server.promotionRules.buildPromotionsMessage();
-                reply["error"] = JSONValue(error);
-                if (requestId.length > 0)
-                    reply["request_id"] = JSONValue(requestId);
-                sendLine(reply.toString() ~ "\n");
+                JSONValue refusal = server.promotionRules.buildPromotionsMessage();
+                refusal["error"] = JSONValue(error);
+                reply(refusal);
                 return;
             }
 
@@ -3534,13 +3324,13 @@ private class ClientHandler
                 "type": JSONValue("moderations"),
                 "error": JSONValue(error),
             ]);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         // Loaded by the scenario.
         if (server.standIn)
         {
-            sendLine(server.moderationsTracker.buildModerationsMessage().toString() ~ "\n");
+            reply(server.moderationsTracker.buildModerationsMessage());
             return;
         }
 
@@ -3583,7 +3373,7 @@ private class ClientHandler
             }
 
             server.moderationsTracker.replaceFromAPI(json.array);
-            sendLine(server.moderationsTracker.buildModerationsMessage().toString() ~ "\n");
+            reply(server.moderationsTracker.buildModerationsMessage());
         }
         catch (Exception e)
         {
@@ -3637,7 +3427,7 @@ private class ClientHandler
             ]);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         // Best-known display name for feedback wording; the POST response
@@ -3736,7 +3526,7 @@ private class ClientHandler
             ]);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         string displayName = server.friendsTracker.getDisplayName(userId);
@@ -3825,7 +3615,7 @@ private class ClientHandler
             ]);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         string displayName = server.friendsTracker.getDisplayName(userId);
@@ -3886,7 +3676,7 @@ private class ClientHandler
                 "type": JSONValue("groups"),
                 "error": JSONValue(error),
             ]);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         string selfId = server.friendsTracker.getSelfUserId();
@@ -3899,7 +3689,7 @@ private class ClientHandler
         // Loaded by the scenario.
         if (server.standIn)
         {
-            sendLine(server.groupsTracker.buildGroupsMessage().toString() ~ "\n");
+            reply(server.groupsTracker.buildGroupsMessage());
             return;
         }
 
@@ -3942,7 +3732,7 @@ private class ClientHandler
             }
 
             server.groupsTracker.replaceFromAPI(json.array);
-            sendLine(server.groupsTracker.buildGroupsMessage().toString() ~ "\n");
+            reply(server.groupsTracker.buildGroupsMessage());
         }
         catch (Exception e)
         {
@@ -3966,7 +3756,7 @@ private class ClientHandler
                 result["error"] = JSONValue(error);
             else
                 result["group"] = profile;
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isGroupId(groupId) == false)
@@ -4038,7 +3828,7 @@ private class ClientHandler
                 result["error"] = JSONValue(error);
             else
                 result["announcement"] = announcement;
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isGroupId(groupId) == false)
@@ -4146,7 +3936,7 @@ private class ClientHandler
                 result["membership_status"] = JSONValue(membership);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isGroupId(groupId) == false)
@@ -4336,7 +4126,7 @@ private class ClientHandler
                 result["entries"] = JSONValue(entries);
                 result["more"] = JSONValue(more);
             }
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isGroupId(groupId) == false)
@@ -4478,7 +4268,7 @@ private class ClientHandler
                 result["role_id"] = JSONValue(roleId);
             if (error.length > 0)
                 result["error"] = JSONValue(error);
-            sendLine(result.toString() ~ "\n");
+            reply(result);
         }
 
         if (isGroupId(groupId) == false)
@@ -4675,29 +4465,29 @@ private class ClientHandler
                 return;
             }
             ImportBatch result = server.feedImport(session, jevents.array);
-            sendLine(JSONValue([
+            reply(JSONValue([
                 "type": JSONValue("import_ack"),
                 "import_id": JSONValue(session.id),
                 "accepted": JSONValue(result.accepted),
                 "rejected": JSONValue(result.rejected),
-            ]).toString() ~ "\n");
+            ]));
             break;
         case "import_end":
             long total = server.closeImport(session);
-            sendLine(JSONValue([
+            reply(JSONValue([
                 "type": JSONValue("import_done"),
                 "import_id": JSONValue(session.id),
                 "rows": JSONValue(total),
-            ]).toString() ~ "\n");
+            ]));
             if (total > 0)
                 server.resetEvents();
             break;
         default:
             long deleted = server.dropImport(session);
-            sendLine(JSONValue([
+            reply(JSONValue([
                 "type": JSONValue("import_aborted"),
                 "import_id": JSONValue(session.id),
-            ]).toString() ~ "\n");
+            ]));
             if (deleted > 0)
                 server.resetEvents();
         }
@@ -4713,13 +4503,13 @@ private class ClientHandler
             sendImportError(0, error);
             return;
         }
-        sendLine(JSONValue([
+        reply(JSONValue([
             "type": JSONValue("import_plan"),
             "import_id": JSONValue(session.id),
             "accept": rangesJSON(session.accept),
             "recorded": rangesJSON(session.recorded),
             "imported": rangesJSON(session.imported),
-        ]).toString() ~ "\n");
+        ]));
     }
 
     void handleGetImports()
@@ -4735,11 +4525,10 @@ private class ClientHandler
                 "rows": JSONValue(rec.rows),
                 "imported_at": JSONValue(rec.importedAt),
             ]);
-        sendLine(JSONValue([
+        reply(JSONValue([
             "type": JSONValue("imports"),
             "imports": JSONValue(list),
-        ]).toString() ~ "
-");
+        ]));
     }
 
     void handleImportUndo(long importId)
@@ -4750,12 +4539,11 @@ private class ClientHandler
             sendImportError(importId, "No such import");
             return;
         }
-        sendLine(JSONValue([
+        reply(JSONValue([
             "type": JSONValue("import_undone"),
             "import_id": JSONValue(importId),
             "rows": JSONValue(deleted),
-        ]).toString() ~ "
-");
+        ]));
         logInfo("Import %d undone: %d event(s)", importId, deleted);
         if (deleted > 0)
             server.resetEvents();
@@ -4769,7 +4557,7 @@ private class ClientHandler
         ]);
         if (importId)
             resp["import_id"] = JSONValue(importId);
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
         logWarn("Import: %s", message);
     }
 
@@ -4787,7 +4575,7 @@ private class ClientHandler
             // what to copy when they move to a standalone one.
             "db_path": JSONValue(server.store.path()),
         ]);
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
         logDebugging("handleGetStats: events=%d worlds=%d avatars=%d db_bytes=%d",
             stats.eventCount, stats.worldCacheCount, stats.avatarCacheCount, stats.dbSizeBytes);
     }
@@ -4830,7 +4618,7 @@ private class ClientHandler
             resp["files"] = JSONValue.emptyArray;
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     void handleGetPrints()
@@ -4844,7 +4632,7 @@ private class ClientHandler
             resp["prints"] = JSONValue.emptyArray;
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     void handleGetInventory(JSONValue msg)
@@ -4892,7 +4680,7 @@ private class ClientHandler
             resp["total_count"] = JSONValue(0);
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     void handleGetInventoryDrops()
@@ -4906,7 +4694,7 @@ private class ClientHandler
             resp["items"] = JSONValue.emptyArray;
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     void handleGetImage(JSONValue msg)
@@ -4950,7 +4738,7 @@ private class ClientHandler
             resp["success"] = JSONValue(false);
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     /// Reply to `get_badge_image`: badge art, fetched off VRChat's asset CDN.
@@ -4994,7 +4782,7 @@ private class ClientHandler
             resp["success"] = JSONValue(false);
             resp["error"] = JSONValue(e.msg);
         }
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
     }
 
     void handleDeleteFile(JSONValue msg)
@@ -5086,7 +4874,7 @@ private class ClientHandler
             {
                 resp["success"] = JSONValue(false);
                 resp["error"] = JSONValue("Invalid base64 data");
-                sendLine(resp.toString() ~ "\n");
+                reply(resp);
                 return;
             }
         }
@@ -5125,7 +4913,7 @@ private class ClientHandler
             {
                 resp["success"] = JSONValue(false);
                 resp["error"] = JSONValue("Invalid base64 data");
-                sendLine(resp.toString() ~ "\n");
+                reply(resp);
                 return;
             }
         }
@@ -5174,7 +4962,7 @@ private class ClientHandler
         resp["success"] = JSONValue(result.success);
         if (result.success == false)
             resp["error"] = JSONValue(result.error);
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
         server.broadcastStatus();
     }
 
@@ -5230,7 +5018,16 @@ private class ClientHandler
             "type": JSONValue("error"),
             "message": JSONValue(message),
         ]);
-        sendLine(resp.toString() ~ "\n");
+        reply(resp);
+    }
+
+    /// Send `message` as an answer to the request being handled, with its `request_id`.
+    /// NOTE: For the connection's own thread. Broadcasts and pings use `sendLine`.
+    void reply(JSONValue message)
+    {
+        if (requestId.length > 0)
+            message["request_id"] = JSONValue(requestId);
+        sendLine(message.toString() ~ "\n");
     }
 }
 
@@ -5290,12 +5087,12 @@ private JSONValue rangesJSON(TimeRange[] ranges)
 }
 
 /// The line telling a front-end its event IDs are from another history.
-private string buildEventsReset(long epoch)
+private JSONValue buildEventsReset(long epoch)
 {
     return JSONValue([
         "type": JSONValue("events_reset"),
         "epoch": JSONValue(epoch),
-    ]).toString() ~ "\n";
+    ]);
 }
 
 /// Build a JSON event message for broadcasting.
@@ -5505,4 +5302,105 @@ unittest
     server.importVRCX(vrcx);
     assert(store.imports().length == 1);
     assert(store.getStats().eventCount == 2);
+}
+
+// An answer carries the ID of its request, a broadcast it caused does not, and
+// an ID never outlives its request.
+unittest
+{
+    import std.datetime.systime : SysTime;
+    import std.file : exists, remove, tempDir;
+    import std.path : buildPath;
+    import std.string : splitLines;
+
+    static class CaptureStream : Stream
+    {
+        string sent;
+        override ptrdiff_t receive(void[] buf) { return 0; }
+        override ptrdiff_t send(const(void)[] data)
+        {
+            sent ~= cast(const(char)[]) data;
+            return data.length;
+        }
+        override void shutdown() {}
+        override void close() {}
+    }
+
+    static void scrub(string file)
+    {
+        foreach (string suffix; [ "", "-wal", "-shm" ])
+            if (exists(file ~ suffix))
+                remove(file ~ suffix);
+    }
+
+    string path = buildPath(tempDir(), "vrcd-requestid-test.db");
+    scrub(path);
+    scope(exit) scrub(path);
+
+    Database store = new Database(path);
+    scope(exit) store.close();
+    foreach (string at; [ "2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z" ])
+        store.storeEvent(VRCEvent(EventType.friendOnline, "friend-online", JSONValue.emptyObject,
+            SysTime.fromISOExtString(at), `{"type":"friend-online","content":"{}"}`));
+
+    APIServer server = new APIServer("127.0.0.1", 0, "hunter2", store);
+    CaptureStream stream = new CaptureStream();
+    ClientHandler client = new ClientHandler(stream, server);
+    CaptureStream otherStream = new CaptureStream();
+    ClientHandler other = new ClientHandler(otherStream, server);
+    other.authenticated = true;
+    server.clients ~= [ client, other ];
+
+    static JSONValue[] take(CaptureStream from)
+    {
+        JSONValue[] lines;
+        foreach (string line; from.sent.splitLines())
+            lines ~= parseJSON(line);
+        from.sent = null;
+        return lines;
+    }
+    JSONValue[] send(string line)
+    {
+        client.processMessage(line);
+        return take(stream);
+    }
+
+    // Before signing in: one refusal, known type or not.
+    foreach (string type; [ "get_stats", "made-up" ])
+    {
+        JSONValue[] refused = send(`{"type":"` ~ type ~ `","request_id":"a"}`);
+        assert(refused.length == 1);
+        assert(refused[0]["message"].str == "Not authenticated");
+        assert(refused[0]["request_id"].str == "a");
+    }
+    assert(send(`{"type":"pong"}`).length == 0);
+
+    // Only auth_ok answers the sign-in, the status after it was not asked for.
+    JSONValue[] signIn = send(`{"type":"auth","token":"hunter2","request_id":"b"}`);
+    assert(signIn[0]["type"].str == "auth_ok");
+    assert(signIn[0]["request_id"].str == "b");
+    assert(signIn[1]["type"].str == "status");
+    assert("request_id" !in signIn[1]);
+
+    // Every line of a paged answer.
+    JSONValue[] page = send(`{"type":"fetch_older","before_id":100,"request_id":"c"}`);
+    assert(page.length == 3);
+    foreach (ref JSONValue line; page)
+        assert(line["request_id"].str == "c");
+
+    // Failures, and nothing left over for the next request.
+    assert(send(`{"type":"made-up","request_id":"d"}`)[0]["request_id"].str == "d");
+    assert(send(`{"type":"catch_up","since_id":"x","request_id":"e"}`)[0]["request_id"].str == "e");
+    assert("request_id" !in send(`not json`)[0]);
+    assert("request_id" !in send(`{"type":"get_stats"}`)[0]);
+    assert("request_id" !in send(`{"type":"get_stats","request_id":5}`)[0]);
+
+    // A save broadcasts, and only its sender sees the ID.
+    JSONValue[] saved = send(`{"type":"set_promotions","rules":[],"request_id":"f"}`);
+    assert(saved.length == 1);
+    assert(saved[0]["request_id"].str == "f");
+    JSONValue[] heard = take(otherStream);
+    assert(heard.length == 1);
+    assert(heard[0]["type"].str == "promotions");
+    assert("request_id" !in heard[0]);
 }

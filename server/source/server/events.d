@@ -218,6 +218,16 @@ VRCEvent parseNewVrcEvent(const(char)[] rawMessage)
     return event;
 }
 
+/// Rebuild `event.rawJson` from its content. Call after changing the content,
+/// or the change is broadcast but missing from what gets stored and replayed.
+void repackRaw(ref VRCEvent event)
+{
+    event.rawJson = JSONValue([
+        "type":    JSONValue(event.typeRaw),
+        "content": JSONValue(event.content.toString()),
+    ]).toString();
+}
+
 /// Convert a type string to the EventType enum.
 EventType toEventType(string typeStr)
 {

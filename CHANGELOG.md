@@ -30,6 +30,8 @@ Rules:
 - STATUS on the bar opens your status beside any view.
 - Opens on the first view pinned to the bar.
 - The status bar shows only while not live.
+- An unrelated error no longer fails a status change, self-invite or pairing
+  still waiting on its answer.
 
 ### Server
 
@@ -38,6 +40,8 @@ Rules:
   off.
 - Reads one person's history out of the event log.
 - Stores your own location moves, for time spent together.
+- World names looked up for an event are now stored with it, so they no longer
+  go missing when the feed is replayed.
 
 ### Web
 
@@ -54,6 +58,8 @@ Rules:
 
 ### API
 
+- Protocol version 26: any request takes a `request_id`, sent back on its
+  answers and errors.
 - Protocol version 25: user history (`get_user_history`, `user_history`),
   and your own location moves are stored as `user-location`.
 

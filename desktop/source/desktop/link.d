@@ -33,7 +33,8 @@ import vrcd.promotions : PromotionRule, WATCH_RULE_COOLDOWN, WATCH_RULE_EVENT, W
     buildRulesJSON, parsePromotionsMessage;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_FRIEND_REQUESTS, PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS,
     PROTOCOL_HISTORY, PROTOCOL_INVENTORY_FILTER, PROTOCOL_MODERATION, PROTOCOL_NOTES, PROTOCOL_PROFILE_EDIT,
-    PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, ServerConnection;
+    PROTOCOL_PROFILES, PROTOCOL_PROMOTIONS, PROTOCOL_PROMOTION_IDS, PROTOCOL_REFRESH, PROTOCOL_REQUEST_IDS,
+    ServerConnection;
 import desktop.content : FILES_PAGE, FilesPage, InventoryPage, parseFilesReply, parseInventoryReply, parsePrintsReply,
     refreshedSection, saveImageAs, uploadProblem;
 import desktop.directories : userDownloadsDir, vrcdAppDataPath;
@@ -323,7 +324,10 @@ final class Link
     private GroupAdminCache adminCache; /// admin list pages fetched with `get_group_admin`
     private long fakeSequence;   /// counter behind each fake's ID
     private string rulesRequestId; /// ID the last rule save went out with
-    private uint rulesSaveCount;   /// counter behind each save's ID
+    private string statusRequestId; /// same for SET STATUS
+    private string inviteRequestId; /// same for the self-invite
+    private string dapRequestId;    /// same for PAIR
+    private uint requestCount;     /// counter behind each request's ID
     private InvSection uploadSection; /// section the upload waited on goes to
     private string originalKey;    /// full-size picture kept, see `original`
     private ubyte[] originalBytes; /// that picture as VRChat sent it, empty until it lands
@@ -808,6 +812,12 @@ final class Link
         fetchingOlder.set(false);
     }
 
+    /// ID for a request about to go out, starting with `what`.
+    private string newRequestId(string what)
+    {
+        return format("%s-%d", what, ++requestCount);
+    }
+
     /// Asks VRChat for status `status` and message `message`, sending only what differs from the current ones.
     void setStatus(string status, string message)
     {
@@ -817,7 +827,8 @@ final class Link
         bool newMessage = message != selfDescription.peek;
         if (newStatus == false && newMessage == false)
             return;
-        conn.sendSetStatus(newStatus, status, newMessage, message);
+        statusRequestId = newRequestId("status");
+        conn.sendSetStatus(newStatus, status, newMessage, message, statusRequestId);
         batch(() {
             statusPending.set(true);
             statusError.set("");
@@ -1146,7 +1157,7 @@ final class Link
     {
         if (conn is null || untracked(() => canSaveRules()) == false)
             return false;
-        rulesRequestId = format("save-%d", ++rulesSaveCount);
+        rulesRequestId = newRequestId("save");
         conn.sendSetPromotions(buildRulesJSON(set), rulesRequestId);
         batch(() {
             rulesSaving.set(true);
@@ -1632,7 +1643,8 @@ final class Link
             joined("Not connected");
             return;
         }
-        conn.sendJoinInstance(location);
+        inviteRequestId = newRequestId("invite");
+        conn.sendJoinInstance(location, inviteRequestId);
         invitePending = true;
         joinOutcome.set("Sending invite");
     }
@@ -1675,7 +1687,8 @@ final class Link
     {
         if (conn is null || connected.peek == false || dap.peek != DapState.unpaired)
             return;
-        conn.sendDapPairStart();
+        dapRequestId = newRequestId("pair");
+        conn.sendDapPairStart(dapRequestId);
         batch(() {
             dap.set(DapState.pairing);
             dapNote.set("");
@@ -2550,20 +2563,29 @@ final class Link
             string err;
             if (const(JSONValue)* v = "message" in msg)
                 err = v.str;
-            // set_status refusals before VRChat is asked come back as plain errors.
-            if (statusPending.peek)
+            string failedId;
+            if (const(JSONValue)* v = "request_id" in msg)
+                if (v.type == JSONType.string)
+                    failedId = v.str;
+            // An older server does not say which request failed, so every pending one is taken to have.
+            bool failed(string id)
+            {
+                return protocol.peek < PROTOCOL_REQUEST_IDS || failedId == id;
+            }
+            // Refusals made before VRChat is asked come back as plain errors.
+            if (statusPending.peek && failed(statusRequestId))
             {
                 statusPending.set(false);
                 statusError.set(err.length > 0 ? err : "Refused");
             }
-            // So do join_instance ones, and the error row below already reports it.
-            if (invitePending)
+            // The error row below already reports it.
+            if (invitePending && failed(inviteRequestId))
             {
                 invitePending = false;
                 joinOutcome.set("Self-invite failed: " ~ (err.length > 0 ? err : "refused"));
             }
-            // So does a pairing vrcd-server has no Drop a Portal for.
-            if (dap.peek == DapState.pairing && dapNote.peek.length == 0)
+            // vrcd-server may have no Drop a Portal set up.
+            if (dap.peek == DapState.pairing && dapNote.peek.length == 0 && failed(dapRequestId))
                 dap.set(DapState.unpaired);
             addRow(0, "error", "", err, nowTime(), EventSource.system);
             break;

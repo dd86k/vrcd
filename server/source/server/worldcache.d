@@ -214,7 +214,10 @@ class WorldCache
         logTrace("enrichWorldName: resolving %s", worldId);
         string name = resolve(worldId);
         if (name.length > 0 && name != worldId)
+        {
             event.content["worldName"] = JSONValue(name);
+            repackRaw(event);
+        }
     }
 
     /// Extract the world ID (wrld_xxx) from a location string like
@@ -438,4 +441,26 @@ unittest
     j = worldJSON(world);
     assert(j["imageFileId"].str == "file_0123abcd-0000-0000-0000-000000000001");
     assert(j["imageVersion"].integer == 2);
+}
+
+// A resolved name is stored with the event, not only broadcast.
+unittest
+{
+    WorldCache worlds = new WorldCache(null);
+    worlds.remember("wrld_a", "Somewhere", long.max);
+
+    VRCEvent event = parseNewVrcEvent(
+        `{"type":"friend-location","content":"{\"userId\":\"usr_a\",\"location\":\"wrld_a:1~region(eu)\"}"}`);
+    worlds.enrichWorldName(event);
+    assert(event.content["worldName"].str == "Somewhere");
+    JSONValue stored = vrcContent(event.rawJson);
+    assert(stored["worldName"].str == "Somewhere");
+    assert(stored["userId"].str == "usr_a");
+    assert(parseJSON(event.rawJson)["type"].str == "friend-location");
+
+    // Nothing to resolve leaves the frame alone.
+    string raw = `{"type":"friend-location","content":"{\"location\":\"private\"}"}`;
+    event = parseNewVrcEvent(raw);
+    worlds.enrichWorldName(event);
+    assert(event.rawJson == raw);
 }

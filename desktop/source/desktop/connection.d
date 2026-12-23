@@ -85,6 +85,9 @@ enum long PROTOCOL_NOTES = 24;
 /// Minimum server protocol version for one person's history (`get_user_history`, `user_history`).
 enum long PROTOCOL_HISTORY = 25;
 
+/// Minimum server protocol version for `request_id` echoed on every answer, `error` included.
+enum long PROTOCOL_REQUEST_IDS = 26;
+
 /// How many events to ask a catch-up for.
 ///
 /// The feed keeps `FEED_CAPACITY` entries and back-fills the rest a page at a
@@ -558,12 +561,13 @@ class ServerConnection
     /// The server holds the authenticated VRChat session and issues the REST
     /// call; we just pass the full location. Server replies with
     /// `join_instance_result`.
-    void sendJoinInstance(string location)
+    void sendJoinInstance(string location, string requestId)
     {
         logDebugging("sendJoinInstance: location=%s", location);
         sendMessage(JSONValue([
             "type": JSONValue("join_instance"),
             "location": JSONValue(location),
+            "request_id": JSONValue(requestId),
         ]));
     }
 
@@ -571,13 +575,14 @@ class ServerConnection
     /// Pass `setStatus = false` to leave the status unchanged; same for the
     /// description. Server replies with `set_status_result`.
     void sendSetStatus(bool setStatus, string status,
-        bool setDescription, string description)
+        bool setDescription, string description, string requestId)
     {
         logDebugging("sendSetStatus: status=%s desc=%s",
             setStatus ? status : "(unchanged)",
             setDescription ? description : "(unchanged)");
         JSONValue msg = JSONValue([
             "type": JSONValue("set_status"),
+            "request_id": JSONValue(requestId),
         ]);
         if (setStatus)
             msg["status"] = JSONValue(status);
@@ -603,11 +608,12 @@ class ServerConnection
 
     /// Ask the server to begin a Drop-a-Portal pairing flow. Server
     /// responds with `dap_pair_request` carrying the user code & URL.
-    void sendDapPairStart()
+    void sendDapPairStart(string requestId)
     {
         logDebugging("sendDapPairStart");
         sendMessage(JSONValue([
             "type": JSONValue("dap_pair_start"),
+            "request_id": JSONValue(requestId),
         ]));
     }
 

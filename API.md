@@ -41,7 +41,7 @@ Authentication uses a shared secret token. If the server's secret is empty, auth
 
 **Success:**
 ```json
-{"type": "auth_ok", "server_version": 11}
+{"type": "auth_ok", "server_version": 26}
 ```
 
 Protocol versions:
@@ -70,6 +70,7 @@ Protocol versions:
 - `23` = `world` replies carry `success` and the `world` details
 - `24` = user notes (`set_note`, `set_note_result`, `user_note`)
 - `25` = user history (`get_user_history`, `user_history`), your own location moves are stored as `user-location`
+- `26` = any request takes a `request_id`, echoed on everything sent in answer to it
 
 **Failure:**
 ```json
@@ -77,6 +78,12 @@ Protocol versions:
 ```
 
 All other messages require authentication. Unauthenticated messages are rejected with an error.
+
+## Request IDs
+
+Any request may carry a `request_id` string of the client's choosing (`server_version >= 26`). Everything the server sends in answer carries it back: the reply, each `event`, `event_older` or terminator of a paged one, and an `error`. Broadcasts never do, including those a request causes, except the `promotions` that answers a `set_promotions` (see there). Without one, or when it is not a string, answers carry none.
+
+`auth_response`, `dap_pair_start` and `dap_pair_cancel` have no reply of their own when they succeed, so only their `error` carries the ID.
 
 ## Client-to-Server Messages
 
@@ -637,7 +644,7 @@ Authentication succeeded.
 | Field            | Type   | Description              |
 |------------------|--------|--------------------------|
 | `type`           | string | `"auth_ok"`              |
-| `server_version` | int    | Protocol version (currently 11) |
+| `server_version` | int    | Protocol version, see the list above |
 
 ### `auth_error`
 
@@ -1286,6 +1293,7 @@ Error response for invalid messages.
 |-----------|--------|--------------------|
 | `type`    | string | `"error"`          |
 | `message` | string | Error description  |
+| `request_id` | string | The failed request's `request_id`, when it had one (v26) |
 
 ## VRChat Event Types
 
@@ -1378,6 +1386,8 @@ Before forwarding events to clients, the server enriches event content:
 
 1. **Display names and platform** - Looked up from the friends tracker cache
 2. **World names** - Resolved via the world name cache (fetched from VRChat REST API, cached for 1 day; failures cached for 1 hour)
+
+Both are stored with the event, so a replay carries them too.
 
 ## Database Schema
 

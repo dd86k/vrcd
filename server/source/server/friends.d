@@ -767,16 +767,8 @@ class FriendsTracker
             changed = true;
         }
 
-        // Rebuild rawJson so storage reflects the enriched content; otherwise
-        // catch-up replays the original wire payload and loses the displayName
-        // for events like friend-offline that VRChat sends as userId-only.
         if (changed)
-        {
-            event.rawJson = JSONValue([
-                "type":    JSONValue(event.typeRaw),
-                "content": JSONValue(event.content.toString()),
-            ]).toString();
-        }
+            repackRaw(event);
     }
 
 private:
