@@ -1320,8 +1320,8 @@ private WindowLayout windowLayout(Host host, View view, Pin[] pins)
         host.breakpoint(minW: barWidth + minListWidth + minPaneWidth + 1));
 }
 
-/// Width of the name column in a roster row, ahead of the status message.
-private enum float rowTitleWidth = 300;
+/// Space above an instance heading.
+private enum float groupGap = 12;
 
 /// Width the theme gives `[scroll]` bars, which dentrite draws over the content 2 pixels in from the edge.
 private enum float scrollBar = 16;
@@ -1350,11 +1350,12 @@ private struct RosterRow
     string key;    /// unique across the roster
     bool heading;  /// instance heading rather than a friend
     string title;  /// world or display name
-    string note;   /// friend count or status message
+    string note;   /// second line: friend count or status message
     string status; /// VRChat status, friends only
     string pane;   /// what a press opens into the pane beside the list, or empty
     string imageFileId; /// picture, friends only, or empty
     long imageVersion;  /// version of that picture
+    bool spaced;        /// space above, on headings after the first
 }
 
 /// Prefix of an instance in the pane key, ahead of its instance ID. User IDs never start with it.
@@ -1517,14 +1518,18 @@ private RosterRow[] rosterRows(FriendRoster roster)
         string title = hidden ? "Private" : g.worldName.length > 0 ? g.worldName : g.instanceId;
         string note = plural(g.friends.length, "friend");
         if (g.nUsers >= 0 && g.capacity > 0)
-            note ~= format(", %d of %d in the instance", g.nUsers, g.capacity);
-        rows ~= RosterRow(instanceKey ~ g.instanceId, true, title, note, null, instanceKey ~ g.instanceId);
+            note ~= format(", %d of %d here", g.nUsers, g.capacity);
+        RosterRow head = RosterRow(instanceKey ~ g.instanceId, true, title, note, null, instanceKey ~ g.instanceId);
+        head.spaced = rows.length > 0;
+        rows ~= head;
         foreach (ref FriendInfo f; g.friends)
             rows ~= friendRow(instanceKey ~ g.instanceId, f);
     }
     if (roster.activeElsewhere.length > 0)
     {
-        rows ~= RosterRow("web", true, "Active elsewhere", plural(roster.activeElsewhere.length, "friend"));
+        RosterRow head = RosterRow("web", true, "Active elsewhere", plural(roster.activeElsewhere.length, "friend"));
+        head.spaced = rows.length > 0;
+        rows ~= head;
         foreach (ref FriendInfo f; roster.activeElsewhere)
             rows ~= friendRow("web", f);
     }
@@ -1536,8 +1541,28 @@ private RosterRow[] rosterRows(FriendRoster roster)
 /// Friend `f` under the heading keyed `group`.
 private RosterRow friendRow(string group, ref FriendInfo f)
 {
-    return RosterRow(group ~ "/" ~ f.userId, false, f.displayName, f.statusDescription, f.status, f.userId,
+    return RosterRow(group ~ "/" ~ f.userId, false, f.displayName, statusText(f), f.status, f.userId,
         f.imageFileId, f.imageVersion);
+}
+
+/// Status message of `f`, or the name of their status when they set none.
+private string statusText(ref const(FriendInfo) f)
+{
+    string message = f.statusDescription.strip;
+    if (message.length > 0)
+        return message;
+    return f.status.length > 0 ? statusName(f.status) : "Offline";
+}
+
+unittest
+{
+    FriendInfo f;
+    assert(statusText(f) == "Offline");
+    f.status = "ask me";
+    f.statusDescription = "  ";
+    assert(statusText(f) == "Ask Me");
+    f.statusDescription = "hi";
+    assert(statusText(f) == "hi");
 }
 
 /// "`n` `word`s", singular for one.
@@ -1546,8 +1571,8 @@ private string plural(size_t n, string word)
     return format("%d %s%s", n, word, n == 1 ? "" : "s");
 }
 
-/// One roster line, read through `r`. Headings sit on a band, a friend wears their face, and a press opens the
-/// row's pane into `chosen` or closes it when already open.
+/// One roster line, read through `r`: a heading over its count on a band, or a face, a status dot and a name over
+/// the status message. A press opens the row's pane into `chosen` or closes it when already open.
 private Node rosterRow(Link link, RosterRow delegate() r, Signal!string chosen)
 {
     FaceLook look()
@@ -1559,36 +1584,36 @@ private Node rosterRow(Link link, RosterRow delegate() r, Signal!string chosen)
     }
     Node dot = statusDot(() => r().heading ? null : statusVariant(r().status));
     Label title = label(() => r().title);
-    Label titleAlone = label(() => r().title);
-    // The note only where the name column and some of it fit.
-    Node text = squeeze()(
-        fits(minW: rowTitleWidth + 12 + 80)(row(gap: 12)(
-            sized(w: rowTitleWidth)(title),
-            expanded(label(() => r().note, "muted")),
-        )),
-        titleAlone,
+    // Gap inside the slot, since a row spaces even an empty one.
+    Node lead = shownWhile(() => r().heading == false,
+        row(gap: 12)(faceView(rowFace, "face", &look), dot, new Fixed(Size.init)));
+    Node text = column(gap: 2)(
+        title,
+        shownWhile(() => r().note.length > 0, label(() => r().note, "muted")),
     );
     Panel band = panel()(listItem(onClick: () {
         RosterRow x = r();
         if (x.pane.length > 0)
             chosen.set(x.pane == chosen.peek ? "" : x.pane);
-    }, selected: () => r().pane.length > 0 && r().pane == chosen.get)(row(gap: 12)(
-        faceView(rowFace, "face", &look),
-        dot,
-        expanded(text),
-    )));
+    }, selected: () => r().pane.length > 0 && r().pane == chosen.get)(row()(lead, expanded(text))));
+    Padding holder = pad()(band);
     effect(() {
         RosterRow x = r();
-        title.setVariant(x.heading ? "heading" : "strong");
-        titleAlone.setVariant(x.heading ? "heading" : "strong");
+        title.setVariant(x.heading ? "title" : "strong");
         string v = x.heading ? "group" : null;
         if (band.variant != v)
         {
             band.variant = v;
             band.markNeedsLayout();
         }
+        float top = x.spaced ? groupGap : 0;
+        if (holder.insets.top != top)
+        {
+            holder.insets.top = top;
+            holder.markNeedsLayout();
+        }
     });
-    return band;
+    return holder;
 }
 
 /// Who a friend's pane is about: their roster entry and fetched profile, and the instance they can be joined in.
@@ -3134,8 +3159,8 @@ private Node[] stuffLines(Link link, StuffSubject s, Signal!string chosen, Signa
 
 // Tools
 
-/// Width of the buttons down a tools pane, so their notes line up.
-private enum float toolButtonWidth = 280;
+/// Width of the buttons at the right of a tools pane, so their edges line up.
+private enum float toolButtonWidth = 130;
 
 /// View `view` over the list `list` makes, whose rows open their person, group or rule into the signal it is
 /// given. `pane` is the one open at the start.
@@ -4571,13 +4596,11 @@ private Node picturesPane()
 {
     string steam = steamScreenshotDir();
     return panel("pane")(column(gap: 10)(
-        label("PICTURES", "heading"),
+        label("FOLDERS", "heading"),
         hrule(),
-        toolRow(button("PICTURES FOLDER", onClick: () { openFolder(vrchatPicturesDir()); }),
-            label("Where VRChat saves its pictures.", "muted", wrap: true)),
-        toolRow(button("STEAM SCREENSHOTS", onClick: () { openFolder(steam); }, enabled: () => steam.length > 0),
-            label(steam.length > 0 ? "Captures taken with the Steam overlay." : "No Steam screenshot folder found.",
-                "muted", wrap: true)),
+        folderRow("VRChat pictures", "Where VRChat saves its pictures.", vrchatPicturesDir()),
+        hrule(),
+        folderRow("Steam screenshots", "Captures taken with the Steam overlay.", steam),
     ));
 }
 
@@ -4612,6 +4635,7 @@ private Node stripPane(Signal!(string[]) dropped)
         label("Drop PNG files on the window to queue them. Each is copied beside itself as name-stripped.png, "
             ~ "without the text VRChat and vrcd write into pictures.", "muted", wrap: true),
         list,
+        status,
         row(gap: 16, cross: CrossAlign.center)(
             button("STRIP ALL", onClick: () {
                 string[] left;
@@ -4631,9 +4655,9 @@ private Node stripPane(Signal!(string[]) dropped)
                     failed.set(false);
                 });
             }, enabled: () => dropped.get.length > 0),
-            button("OPEN FOLDER", onClick: () { openFolder(dirName(dropped.peek[0])); },
-                enabled: () => dropped.get.length > 0, tooltip: "Folder of the first file queued"),
-            expanded(status),
+            button("OPEN", onClick: () { openFolder(dirName(dropped.peek[0])); },
+                enabled: () => dropped.get.length > 0, tooltip: "Folder of the first file queued",
+                accessName: "Open folder"),
         ),
     ));
 }
@@ -4694,14 +4718,14 @@ private Node videoPane(bool delegate() visible)
         state.set(queryYtdlpState());
         outcome.set("");
     });
-    Button toggle = button("DISABLE YT-DLP", onClick: () {
+    Button toggle = button("DISABLE", onClick: () {
         bool ok = toggleYtdlp();
         batch(() {
             state.set(queryYtdlpState());
             outcome.set(ok ? "" : "Could not change it, VRChat may be using it. See the log.");
         });
     }, enabled: () => state.get != YtdlpState.missing);
-    effect(() { toggle.setCaption(state.get == YtdlpState.disabled ? "ENABLE YT-DLP" : "DISABLE YT-DLP"); });
+    effect(() { toggle.setCaption(state.get == YtdlpState.disabled ? "ENABLE" : "DISABLE"); });
     string note()
     {
         if (outcome.get.length > 0)
@@ -4721,7 +4745,7 @@ private Node videoPane(bool delegate() visible)
     return panel("pane")(column(gap: 10)(
         label("VIDEO", "heading"),
         hrule(),
-        toolRow(toggle, said),
+        toolRow("yt-dlp", said, toggle),
     ));
 }
 
@@ -4753,7 +4777,7 @@ private Node dapPane(Link link)
     return panel("pane")(column(gap: 10)(
         label("DROP A PORTAL", "heading"),
         hrule(),
-        toolRow(act, label(&note, "muted", wrap: true)),
+        toolRow("Pairing", label(&note, "muted", wrap: true), act),
     ));
 }
 
@@ -4776,21 +4800,24 @@ private Node foldersPane()
     return panel("pane")(column(gap: 10)(
         label("FOLDERS", "heading"),
         hrule(),
-        folderRow("VRCHAT LOGS", "Where VRChat writes the logs vrcd watches.", vrchatLogDir()),
-        folderRow("VRCD DATA", "Daily logs, the image cache, and the local servers.", vrcdAppDataPath()),
-        folderRow("VRCD SETTINGS", "Settings and connection profiles.", vrcdConfigPath()),
+        folderRow("VRChat logs", "Where VRChat writes the logs vrcd watches.", vrchatLogDir()),
+        hrule(),
+        folderRow("vrcd data", "Daily logs, the image cache, and the local servers.", vrcdAppDataPath()),
+        hrule(),
+        folderRow("vrcd settings", "Settings and connection profiles.", vrcdConfigPath()),
     ));
 }
 
-/// Button `caption` opening `path`, with `note` and the path beside it. Disabled while `path` is missing.
-private Node folderRow(string caption, string note, string path)
+/// Folder `name` with `note` and `path` under it, and OPEN, disabled while `path` is missing or empty.
+private Node folderRow(string name, string note, string path)
 {
     import std.file : exists;
 
-    bool there = exists(path);
-    return toolRow(button(caption, onClick: () { openFolder(path); }, enabled: () => there),
-        column(gap: 2)(label(note, "muted", wrap: true),
-            label(() => there ? path : "Not found: " ~ path, "monoMuted", wrap: true)));
+    bool there = path.length > 0 && exists(path);
+    string place = there ? path : path.length > 0 ? "Not found: " ~ path : "Not found";
+    return toolRow(name,
+        column(gap: 2)(label(note, "muted", wrap: true), label(place, "monoMuted", wrap: true)),
+        button("OPEN", onClick: () { openFolder(path); }, enabled: () => there, accessName: "Open " ~ name));
 }
 
 /// Lines logged since launch, newest at the foot and followed while scrolled there, with COPY taking them all.
@@ -4857,7 +4884,7 @@ private string logText(LogLine[] lines)
     return s;
 }
 
-/// One button of every fake on offer, landing in the inbox the way a real notification does, and CLEAR FAKES.
+/// One row of every fake on offer, landing in the inbox the way a real notification does, and CLEAR.
 private Node debugPane(Link link)
 {
     Node[] lines = [
@@ -4867,12 +4894,16 @@ private Node debugPane(Link link)
             "muted", wrap: true),
     ];
     foreach (ref const DebugFake f; DEBUG_FAKES)
-        lines ~= toolRow(button(f.label, onClick: fakeAdder(link, f.action)), label(f.hint, "muted", wrap: true));
-    lines ~= hrule();
-    lines ~= toolRow(
-        button("CLEAR FAKES", onClick: () { link.clearFakes(); }, enabled: () => fakeCount(link.inbox.get) > 0),
+    {
+        lines ~= toolRow(f.label, label(f.hint, "muted", wrap: true),
+            button("ADD", onClick: fakeAdder(link, f.action), accessName: "Add " ~ f.label));
+        lines ~= hrule();
+    }
+    lines ~= toolRow("IN THE INBOX",
         label(() => fakeCount(link.inbox.get) > 0 ? plural(fakeCount(link.inbox.get), "fake") ~ " in the inbox"
-            : "No fakes in the inbox", "muted"));
+            : "No fakes in the inbox", "muted", wrap: true),
+        button("CLEAR", onClick: () { link.clearFakes(); }, enabled: () => fakeCount(link.inbox.get) > 0,
+            accessName: "Clear fakes"));
     return panel("pane")(column(gap: 10)(lines));
 }
 
@@ -4891,10 +4922,13 @@ private size_t fakeCount(InboxEntry[] entries)
     return n;
 }
 
-/// Button `b` at the tools width, then `note` beside it.
-private Node toolRow(Node b, Node note)
+/// `name` over `note`, with button `b` at the right.
+private Node toolRow(string name, Node note, Node b)
 {
-    return row(gap: 16, cross: CrossAlign.center)(sized(w: toolButtonWidth)(b), expanded(note));
+    return row(gap: 16, cross: CrossAlign.center)(
+        expanded(column(gap: 2)(label(name, "strong", wrap: true), note)),
+        sized(w: toolButtonWidth)(b),
+    );
 }
 
 // Profile
@@ -5336,11 +5370,13 @@ private Node connectionPane(Link link, Signal!uint putAside)
         field("Rate limit", () => orDash(link.rateLimit.get)),
         field("Database", () => link.stats.get.length > 0 ? link.stats.get : "Not asked yet"),
         field("Sign-in", () => signInState(link.auth.get)),
-        row(gap: 16)(
-            button("RECONNECT", onClick: () { link.reconnect(); }, variant: "primary"),
-            button("REFRESH STATS", onClick: () { link.askStats(); }, enabled: () => link.connected.get),
-            button("SIGN IN", onClick: () { putAside.set(0); },
-                enabled: () => link.auth.get.kind != AuthKind.none && link.auth.get.serial == putAside.get),
+        column()(
+            row(gap: 16)(
+                button("RECONNECT", onClick: () { link.reconnect(); }, variant: "primary"),
+                button("REFRESH STATS", onClick: () { link.askStats(); }, enabled: () => link.connected.get),
+            ),
+            shownWhile(() => link.auth.get.kind != AuthKind.none && link.auth.get.serial == putAside.get,
+                pad(y: 10)(row()(button("SIGN IN", onClick: () { putAside.set(0); }, variant: "primary")))),
         ),
     ));
 }
@@ -5660,12 +5696,18 @@ private Node remoteServerFields(ProfileForm form)
     );
 }
 
-/// Caption `name` beside `box`.
-private Node formRow(string name, Node box)
+/// Narrowest a form row keeps its caption beside the box.
+private enum float formRowWidth = 520;
+
+/// Caption `name` beside `box`, or over it where narrow. `box` is made once for each.
+private Node formRow(string name, lazy Node box)
 {
-    return row(gap: 12)(
-        sized(w: 160)(label(name, "muted")),
-        expanded(box),
+    return squeeze()(
+        fits(minW: formRowWidth)(row(gap: 12)(
+            sized(w: 160)(label(name, "muted")),
+            expanded(box),
+        )),
+        column(gap: 4)(label(name, "muted"), box),
     );
 }
 
