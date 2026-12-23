@@ -50,6 +50,8 @@ Rules:
 - Removes the hints under the TOOLS lists.
 - Profile panes show HISTORY: time spent together, last online and offline,
   and their last places.
+- A status change, self-invite or notification answer that vrcd-server refuses
+  (rate limited, for one) says so. The buttons no longer stay stuck.
 
 ### Packaging
 

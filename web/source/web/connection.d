@@ -91,6 +91,9 @@ private enum long PROTOCOL_NOTES = 24;
 /// Protocol version that added `get_user_history`.
 private enum long PROTOCOL_HISTORY = 25;
 
+/// Protocol version that echoes a `request_id` on every answer, `error` included.
+private enum long PROTOCOL_REQUEST_IDS = 26;
+
 /// Seconds a fetched history is served. It moves with every friend event and
 /// costs vrcd-server no VRChat call, so this only spares a redraw loop.
 private enum long HISTORY_TTL = 10;
@@ -169,6 +172,8 @@ struct JoinResult
     string location;
     bool success;
     string error;
+    /// Number of the answer, so the page tells a repeat of the last one from old news.
+    long answered;
 }
 
 /// Outcome of the most recent status change, for feedback on the page.
@@ -186,6 +191,8 @@ struct StatusUpdate
     string statusDescription;
     bool success;
     string error;
+    /// Number of the answer, so the page tells a repeat of the last one from old news.
+    long answered;
 }
 
 /// Which fields a profile edit carries. Separate from the values, since an
@@ -268,6 +275,21 @@ struct NotifyActionResult
     string action;
     bool success;
     string error;
+    /// Number of the answer, so the page tells a repeat of the last one from old news.
+    long answered;
+}
+
+/// What a tracked request asked for.
+private enum RequestKind { join, notification, status }
+
+/// A request vrcd-server may refuse with a plain `error`.
+private struct Request
+{
+    RequestKind kind;
+    /// Location or notification ID. Empty for a status change.
+    string target;
+    /// Notification action.
+    string action;
 }
 
 /// The STUFF sections, in the order the page shows them.
@@ -1616,24 +1638,13 @@ class ServerLink
     void requestJoin(string location)
     {
         logInfo("Requesting self-invite to %s", location);
+        string requestId = track(Request(RequestKind.join, location));
         if (sendMessage(JSONValue([
-            "type":     JSONValue("join_instance"),
-            "location": JSONValue(location),
-        ])))
-            return;
-
-        // Nothing carried it, so answer here: the page is waiting on a
-        // join_instance_result that no one is going to send.
-        JoinResult result;
-        result.attempted = true;
-        result.location = location;
-        result.error = "Not connected to vrcd-server";
-
-        synchronized (stateMutex)
-            lastJoin = result;
-        notifyChange();
-
-        logWarn("Self-invite for %s dropped: no link to vrcd-server", location);
+            "type":       JSONValue("join_instance"),
+            "location":   JSONValue(location),
+            "request_id": JSONValue(requestId),
+        ])) == false)
+            fail(requestId, "Not connected to vrcd-server");
     }
 
     /// Set our own VRChat status, custom message, or both. Safe to call from an
@@ -1666,23 +1677,20 @@ class ServerLink
         asked.status = status;
         asked.statusDescription = description;
 
+        // One lock for all three: a link dropping in between would forget the
+        // request and leave the picker waiting on it.
+        string requestId;
         synchronized (stateMutex)
+        {
+            requestId = track(Request(RequestKind.status));
+            statusRequestId = requestId;
             lastStatus = asked;
+        }
         notifyChange();
 
-        if (sendMessage(message))
-            return;
-
-        // Nothing carried it, so answer here: the page is waiting on a
-        // set_status_result that no one is going to send.
-        asked.pending = false;
-        asked.error = "Not connected to vrcd-server";
-
-        synchronized (stateMutex)
-            lastStatus = asked;
-        notifyChange();
-
-        logWarn("Status change dropped: no link to vrcd-server");
+        message["request_id"] = JSONValue(requestId);
+        if (sendMessage(message) == false)
+            fail(requestId, "Not connected to vrcd-server");
     }
 
     /// Edit our own VRChat profile: bio, the links pinned under it, pronouns,
@@ -1823,6 +1831,7 @@ class ServerLink
         }
 
         logInfo("Notification %s: %s", action, notificationId);
+        string requestId = track(Request(RequestKind.notification, notificationId, action));
         if (sendMessage(JSONValue([
             "type":            JSONValue("notification_action"),
             "notification_id": JSONValue(notificationId),
@@ -1834,23 +1843,9 @@ class ServerLink
             "emoji_id":        JSONValue(emojiId),
             "emoji_version":   JSONValue(emojiVersion),
             "inventory_item_id": JSONValue(itemId),
-        ])))
-            return;
-
-        // As with a join: the row stays put and says why, rather than the
-        // button going quiet on a press that never left the process.
-        NotifyActionResult result;
-        result.attempted = true;
-        result.notificationId = notificationId;
-        result.action = action;
-        result.error = "Not connected to vrcd-server";
-
-        synchronized (stateMutex)
-            lastNotifyAction = result;
-        notifyChange();
-
-        logWarn("Notification %s for %s dropped: no link to vrcd-server",
-            action, notificationId);
+            "request_id":      JSONValue(requestId),
+        ])) == false)
+            fail(requestId, "Not connected to vrcd-server");
     }
 
     /// Turn the fake-notification catalogue on. Set once at startup and only
@@ -1956,6 +1951,14 @@ private:
     NoteUpdate lastNote;
     NoteChange lastNoteChange;
     AuthPrompt pendingAuth;
+    /// Requests not answered yet, by `request_id`. Emptied when the link drops.
+    Request[string] requests;
+    /// Counter behind each request's ID.
+    long requestCount;
+    /// ID of the status change `lastStatus` is about.
+    string statusRequestId;
+    /// Counter behind `answered` on the results.
+    long answerCount;
     /// One per entry in CONTENT_SECTIONS, in that order.
     ContentSnapshot[CONTENT_SECTIONS.length] sections;
     ContentActionResult lastContentAction;
@@ -2226,7 +2229,9 @@ private:
                 {
                     lastStatus.pending = false;
                     lastStatus.error = "Not connected to vrcd-server";
+                    lastStatus.answered = ++answerCount;
                 }
+                requests = null;
 
                 // And a profile edit, for the same reason: an editor stuck on
                 // "saving" cannot even be pressed again.
@@ -2473,6 +2478,11 @@ private:
     void processMessage(ref JSONValue message)
     {
         string type = jsonString(message, "type");
+        string requestId = jsonString(message, "request_id");
+        if (type != "error" && requestId.length > 0)
+            synchronized (stateMutex)
+                requests.remove(requestId);
+
         switch (type)
         {
         case "self":
@@ -2593,6 +2603,7 @@ private:
 
             synchronized (stateMutex)
             {
+                result.answered = ++answerCount;
                 lastNotifyAction = result;
                 // VRChat does send a hide/response event for this, but it
                 // arrives whenever it arrives; dropping the row now means the
@@ -2747,7 +2758,10 @@ private:
                 result.success = v.type == JSONType.true_;
 
             synchronized (stateMutex)
+            {
+                result.answered = ++answerCount;
                 lastJoin = result;
+            }
             notifyChange();
 
             if (result.success)
@@ -2772,6 +2786,7 @@ private:
                 lastStatus.pending = false;
                 lastStatus.success = statusOK;
                 lastStatus.error = statusError;
+                lastStatus.answered = ++answerCount;
             }
             notifyChange();
 
@@ -2931,7 +2946,14 @@ private:
             break;
 
         case "error":
-            logWarn("Server error: %s", jsonString(message, "message"));
+            string refusal = jsonString(message, "message");
+            logWarn("Server error: %s", refusal);
+            // An older server does not say which request failed. Only a status
+            // change can be guessed at, since one is pending at a time.
+            synchronized (stateMutex)
+                if (linkStatus.serverVersion < PROTOCOL_REQUEST_IDS && lastStatus.pending)
+                    requestId = statusRequestId;
+            fail(requestId, refusal.length > 0 ? refusal : "Refused by vrcd-server");
             break;
 
         default:
@@ -2940,6 +2962,53 @@ private:
             logTrace("Ignoring message type: %s", type);
             break;
         }
+    }
+
+    /// Remember `request` until it is answered. Returns the ID to send it with.
+    string track(Request request)
+    {
+        synchronized (stateMutex)
+        {
+            string id = "req-" ~ (++requestCount).to!string;
+            requests[id] = request;
+            return id;
+        }
+    }
+
+    /// Report request `requestId` as failed with `error`, where its result
+    /// would have landed. Does nothing for one that is not tracked.
+    void fail(string requestId, string error)
+    {
+        synchronized (stateMutex)
+        {
+            Request* found = requestId in requests;
+            if (found is null)
+                return;
+            Request request = *found;
+            requests.remove(requestId);
+
+            final switch (request.kind)
+            {
+            case RequestKind.join:
+                lastJoin = JoinResult(true, request.target, false, error, ++answerCount);
+                break;
+            case RequestKind.notification:
+                lastNotifyAction = NotifyActionResult(true, request.target, request.action,
+                    false, error, ++answerCount);
+                break;
+            case RequestKind.status:
+                // A newer change has its own answer coming.
+                if (requestId != statusRequestId)
+                    return;
+                lastStatus.pending = false;
+                lastStatus.success = false;
+                lastStatus.error = error;
+                lastStatus.answered = ++answerCount;
+                break;
+            }
+            logWarn("Request failed (%s %s): %s", request.kind, request.target, error);
+        }
+        notifyChange();
     }
 
     /// Fold one live event into the inbox. Most events are not notification
@@ -3674,6 +3743,7 @@ private:
         synchronized (stateMutex)
         {
             removeFromInbox(notificationId);
+            result.answered = ++answerCount;
             lastNotifyAction = result;
         }
         notifyChange();
@@ -3827,4 +3897,88 @@ private string jsonString(ref const(JSONValue) object, string key)
         if (v.type == JSONType.string)
             return v.str;
     return null;
+}
+
+// A plain `error` lands on the request it names and nothing else, every time.
+unittest
+{
+    Socket[2] pair = socketPair();
+    scope(exit) foreach (Socket s; pair) s.close();
+
+    ServerLink link = new ServerLink("127.0.0.1", 0, null);
+    link.socket = pair[0];
+    link.linkStatus.connected = true;
+    link.linkStatus.serverVersion = PROTOCOL_REQUEST_IDS;
+
+    // ID the last request went out with.
+    string sentId()
+    {
+        char[4096] buf;
+        ptrdiff_t n = pair[1].receive(buf);
+        return parseJSON(buf[0 .. n])["request_id"].str;
+    }
+    void refuse(string id)
+    {
+        JSONValue message = JSONValue([ "type": JSONValue("error"), "message": JSONValue("Rate limited") ]);
+        if (id.length > 0)
+            message["request_id"] = JSONValue(id);
+        link.processMessage(message);
+    }
+
+    link.requestStatus("busy", null, false);
+    string status = sentId();
+    link.requestJoin("wrld_a:1");
+    string join = sentId();
+    link.requestNotificationAction("not_a", "accept");
+    string notification = sentId();
+
+    refuse(null);
+    refuse("req-999");
+    assert(link.statusResult().pending);
+
+    refuse(join);
+    assert(link.joinResult().location == "wrld_a:1");
+    assert(link.joinResult().error == "Rate limited");
+    assert(link.statusResult().pending);
+    assert(link.notifyResult().attempted == false);
+
+    refuse(notification);
+    assert(link.notifyResult().notificationId == "not_a");
+    assert(link.notifyResult().action == "accept");
+    assert(link.notifyResult().success == false);
+
+    refuse(status);
+    StatusUpdate first = link.statusResult();
+    assert(first.pending == false);
+    assert(first.status == "busy");
+    assert(first.error == "Rate limited");
+    assert(link.requests.length == 0);
+
+    // The same refusal again is a new answer.
+    link.requestStatus("busy", null, false);
+    refuse(sentId());
+    assert(link.statusResult().answered > first.answered);
+
+    // Late refusal of a change since replaced.
+    link.requestStatus("busy", null, false);
+    string older = sentId();
+    link.requestStatus("active", null, false);
+    string newer = sentId();
+    refuse(older);
+    assert(link.statusResult().pending);
+    refuse(newer);
+    assert(link.statusResult().pending == false);
+
+    // An older server names nothing: the pending status change takes it.
+    link.linkStatus.serverVersion = PROTOCOL_REQUEST_IDS - 1;
+    link.requestStatus("busy", null, false);
+    sentId();
+    refuse(null);
+    assert(link.statusResult().pending == false);
+
+    // No link to carry it.
+    link.socket = null;
+    link.requestStatus("busy", null, false);
+    assert(link.statusResult().pending == false);
+    assert(link.statusResult().error == "Not connected to vrcd-server");
 }

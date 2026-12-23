@@ -6756,6 +6756,7 @@ function applyState(message) {
         // link, and a button stuck on "SENDING..." is worse than one that can
         // be pressed again.
         pendingModerations = {};
+        pendingNotifications = {};
         refreshingModerations = false;
         ruleSending = null;
         refreshingModerations = false;
@@ -6889,7 +6890,7 @@ function reportStatus(seeding) {
     // Like the join result, the snapshot carries the last one indefinitely, so
     // only say something when it actually changed.
     var key = result.status + "|" + result.statusDescription + "|" +
-        result.success + "|" + result.error;
+        result.success + "|" + result.error + "|" + result.answered;
     if (key === lastStatusKey) return;
     lastStatusKey = key;
 
@@ -7010,7 +7011,7 @@ function reportNotifyAction(seeding) {
     // Like the join result, the snapshot carries this indefinitely, so only
     // say something when it actually changed.
     var key = result.notification_id + "|" + result.action + "|" +
-        result.success + "|" + result.error;
+        result.success + "|" + result.error + "|" + result.answered;
     if (key === lastNotifyKey) return;
     lastNotifyKey = key;
 
@@ -7037,7 +7038,7 @@ function reportJoin(seeding) {
 
     // The snapshot carries the last result indefinitely; only surface it when
     // it actually changed, so a reconnect does not replay an old toast.
-    var key = join.location + "|" + join.success + "|" + join.error;
+    var key = join.location + "|" + join.success + "|" + join.error + "|" + join.answered;
     if (key === lastJoinKey) return;
     lastJoinKey = key;
 

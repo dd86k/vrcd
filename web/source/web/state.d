@@ -100,6 +100,7 @@ string buildStateJSON(ServerLink link)
             "location":  JSONValue(join.location),
             "success":   JSONValue(join.success),
             "error":     JSONValue(join.error),
+            "answered":  JSONValue(join.answered),
         ]);
     }
 
@@ -325,6 +326,7 @@ string buildStateJSON(ServerLink link)
             "statusDescription": JSONValue(statusUpdate.statusDescription),
             "success":           JSONValue(statusUpdate.success),
             "error":             JSONValue(statusUpdate.error),
+            "answered":          JSONValue(statusUpdate.answered),
         ]);
     }
 
@@ -372,6 +374,7 @@ string buildStateJSON(ServerLink link)
             "action":          JSONValue(notifyAction.action),
             "success":         JSONValue(notifyAction.success),
             "error":           JSONValue(notifyAction.error),
+            "answered":        JSONValue(notifyAction.answered),
         ]);
     }
 
