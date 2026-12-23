@@ -32,6 +32,11 @@ Rules:
 - The status bar shows only while not live.
 - An unrelated error no longer fails a status change, self-invite or pairing
   still waiting on its answer.
+- ONLINE has larger instance headings with their counts underneath, and friend
+  rows show the name over the status. Same rows in Friends.
+- Pictures, Other and Diagnostics rows have their text on the left and a small
+  button on the right. Pictures shows where its folders are.
+- Fixes Pictures and Settings running off their panels in a narrow window.
 
 ### Server
 
