@@ -47,6 +47,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.7.0" date="2026-12-24">
+      <description>
+        <p>A redesigned desktop app, and history with your friends.</p>
+        <ul>
+          <li>A side bar you fill yourself: pin the views and friends you use, and find the rest under MORE.</li>
+          <li>Friend profiles show time spent together, last online and offline, and their last places.</li>
+          <li>Online lists instances by world name and no longer jumps on every update.</li>
+          <li>The feed stays in place while you are scrolled down.</li>
+          <li>Inventory drops and gifts are claimed as they arrive. This can be turned off.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-05">
       <description>
         <p>A new client front-end and group admin tools.</p>

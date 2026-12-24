@@ -8,7 +8,12 @@ Rules:
 - Better to keep entries closest to the actual intent: "Server supports standard I/O"
   is clearer than "Client can start server" (37b843ed1d2d4bca6011a69dcb5e64fa581cf235).
 
-## Unreleased
+## v0.7.0
+
+Desktop redesign around a side bar you fill yourself, per-user history, and
+automatic claiming of inventory bundles.
+
+The client is now called the desktop app, and its packages are renamed to match.
 
 ### Desktop
 
@@ -28,6 +33,7 @@ Rules:
 - The sections of TOOLS are views of their own: Friends, Muted, Blocked, Groups,
   Rules, Pictures, Other and Diagnostics.
 - STATUS on the bar opens your status beside any view.
+- CLEAR empties the status message box.
 - Opens on the first view pinned to the bar.
 - The status bar shows only while not live.
 - An unrelated error no longer fails a status change, self-invite or pairing
@@ -52,6 +58,9 @@ Rules:
 
 - ONLINE lists instances by world name instead of in no particular order.
 - No longer needs libmicrohttpd.
+- WebSockets are same-origin only. A reverse proxy has to pass the original
+  `Host`, port included, or live updates never connect. For nginx:
+  `proxy_set_header Host $http_host;`
 - Removes the hints under the TOOLS lists.
 - Profile panes show HISTORY: time spent together, last online and offline,
   and their last places.

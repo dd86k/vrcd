@@ -69,7 +69,7 @@ modules:
         set -e
         patch_json() { VER="$2" perl -0777 -i -pe 's/"version"\s*:\s*"[^"]*"/"version": "$ENV{VER}"/ or s/\{/{\n  "version": "$ENV{VER}",/' "$1"; }
         patch_sdl()  { VER="$2" perl -0777 -i -pe 's/^version\s+"[^"]*"/version "$ENV{VER}"/m or $_ = qq{version "$ENV{VER}"\n} . $_' "$1"; }
-        patch_json .dub/packages/bindbc-sdl/2.4.2/bindbc-sdl/dub.json       2.4.2
+        patch_json .dub/packages/bindbc-sdl/2.4.4/bindbc-sdl/dub.json       2.4.4
         patch_json .dub/packages/bindbc-common/1.0.5/bindbc-common/dub.json 1.0.5
         patch_sdl  .dub/packages/bindbc-loader/1.1.5/bindbc-loader/dub.sdl  1.1.5
 
@@ -78,7 +78,7 @@ modules:
       # deps pointing at the pre-extracted archives, then drop the git entries
       # from selections.json so there is no version conflict.
       - sed -i 's|dependency "ddlogger" repository=.*|dependency "ddlogger" path="../.dub/packages/ddlogger/dcab663a80d496c1d3c7fee4c406ed7f763e5fdb/ddlogger"|' desktop/dub.sdl
-      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/951ee7e42ea0e4cd6294f91d9e414b5806a90df0/dentrite"|' desktop/dub.sdl
+      - sed -i 's|dependency "dentrite:sdl3" repository=.*|dependency "dentrite:sdl3" path="../.dub/packages/dentrite/8335039bce8c6651df5279b573cf6f7ab0058c45/dentrite"|' desktop/dub.sdl
       - |
         cat > desktop/dub.selections.json <<'EOF'
         {
@@ -86,7 +86,7 @@ modules:
           "versions": {
             "bindbc-common": "1.0.5",
             "bindbc-loader": "1.1.5",
-            "bindbc-sdl": "2.4.2"
+            "bindbc-sdl": "2.4.4"
           }
         }
         EOF
@@ -106,16 +106,16 @@ modules:
       # Building a tag is more predictable than a commit
       - type: git
         url: https://github.com/dd86k/vrcd.git
-        tag: v0.6.0
+        tag: v0.7.0
 
       ## dub registry packages
       # Each archive is extracted (strip-components:1 drops the top-level
       # directory) directly into the path dub expects for --cache=local: .dub/packages/<name>/<version>/<name>/
       - type: archive
-        url: https://codeload.github.com/BindBC/bindbc-sdl/tar.gz/refs/tags/v2.4.2
-        sha256: fcab293861551eb8b51551b9dff394a821ebce4d52611595dc7668e0106279f9
-        dest-filename: bindbc-sdl-2.4.2.tar.gz
-        dest: .dub/packages/bindbc-sdl/2.4.2/bindbc-sdl
+        url: https://codeload.github.com/BindBC/bindbc-sdl/tar.gz/refs/tags/v2.4.4
+        sha256: 7b9d4ad6202278e88da7c058afbb61a4badf05dfa2fc9d95b914e01b2f7aa781
+        dest-filename: bindbc-sdl-2.4.4.tar.gz
+        dest: .dub/packages/bindbc-sdl/2.4.4/bindbc-sdl
         strip-components: 1
 
       - type: archive
@@ -141,9 +141,9 @@ modules:
         strip-components: 1
 
       - type: archive
-        url: https://github.com/dd86k/dentrite/archive/951ee7e42ea0e4cd6294f91d9e414b5806a90df0.tar.gz
-        sha256: 59f3d05e2e59383e65dad7ca8dd621e6ed355c4f799644eeb66df6b63223010d
-        dest: .dub/packages/dentrite/951ee7e42ea0e4cd6294f91d9e414b5806a90df0/dentrite
+        url: https://github.com/dd86k/dentrite/archive/8335039bce8c6651df5279b573cf6f7ab0058c45.tar.gz
+        sha256: 1ac137b2b41f0e9c1b9fde0b9078359d1a4a6341338f965117eb815c93cd0ece
+        dest: .dub/packages/dentrite/8335039bce8c6651df5279b573cf6f7ab0058c45/dentrite
         strip-components: 1
 
   ## vrcd server, for "Use local server": the desktop app looks beside itself
@@ -156,7 +156,7 @@ modules:
       # The GitHub archive's dub.json has no top-level version, and the textual
       # replace patch_json does above would hit a dependency's "version": "*".
       - |
-        perl -0777 -i -pe 's/\{/{\n  "version": "12.1.2",/' .dub/packages/arsd-official/12.1.2/arsd-official/dub.json
+        perl -0777 -i -pe 's/\{/{\n  "version": "12.1.3",/' .dub/packages/arsd-official/12.1.3/arsd-official/dub.json
 
       # Same git-to-path rewrite as the desktop app, ddcurl's own included: every
       # reference to ddlogger has to land on the one copy or dub sees two.
@@ -170,7 +170,7 @@ modules:
         {
           "fileVersion": 1,
           "versions": {
-            "arsd-official": "12.1.2"
+            "arsd-official": "12.1.3"
           }
         }
         EOF
@@ -184,13 +184,13 @@ modules:
     sources:
       - type: git
         url: https://github.com/dd86k/vrcd.git
-        tag: v0.6.0
+        tag: v0.7.0
 
       - type: archive
-        url: https://codeload.github.com/adamdruppe/arsd/tar.gz/refs/tags/v12.1.2
-        sha256: 7b34e7f43edd9baf4ed828e2d102052422babaa7dd95c7c3d4f9766eb67671be
-        dest-filename: arsd-12.1.2.tar.gz
-        dest: .dub/packages/arsd-official/12.1.2/arsd-official
+        url: https://codeload.github.com/adamdruppe/arsd/tar.gz/refs/tags/v12.1.3
+        sha256: e873629976d42a51dcc85bfc2277a8951ef3a7cbcda67cfe66e124db16f820e1
+        dest-filename: arsd-12.1.3.tar.gz
+        dest: .dub/packages/arsd-official/12.1.3/arsd-official
         strip-components: 1
 
       # Pinned to the exact commits in server/dub.selections.json.
