@@ -10,8 +10,9 @@ Rules:
 
 ## v0.7.0
 
-Desktop redesign around a side bar you fill yourself, per-user history, and
-automatic claiming of inventory bundles.
+Desktop redesign around a side bar you fill yourself, screen reader support,
+keyboard shortcuts, per-user history, and automatic claiming of inventory
+bundles.
 
 The client is now called the desktop app, and its packages are renamed to match.
 
@@ -55,6 +56,7 @@ The client is now called the desktop app, and its packages are renamed to match.
 - Brighter grey text. Settings has high contrast, a UI scale, and names under the
   inbox action icons.
 - Fixes the picked font and text size not being saved.
+- Status changes in the feed show their status mark again.
 
 ### Server
 
