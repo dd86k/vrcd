@@ -62,8 +62,8 @@ $AccessKitVersion = '0.23.2'
 $AccessKitSha256  = 'c7fa84f8f34fca909f662375737a54f98b17cf9eae51fffd94ab3d9f662e3681'
 # curl.se's own builds. 8.11 is the floor: WebSocket support stopped being
 # experimental there, and the server's event stream is a WebSocket.
-$CurlBuild        = '8.21.0_7'
-$CurlSha256       = 'e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4'
+$CurlBuild        = '8.24.0_4'
+$CurlSha256       = '0dde57adcdb805c3eb0a1200d944527c19c16bddc84c5465ce3efdad7b4e4064'
 $SqliteYear       = '2026'
 $SqliteAmalgam    = 'sqlite-amalgamation-3530400'
 $SqliteSha256     = '1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d'
