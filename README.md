@@ -263,7 +263,7 @@ because that is where the linker looks: `pragma(lib, "sqlite3")` becomes
 the working directory, which is wherever `dub` was invoked. Having run the fetch
 script once, a plain `dub build :server` from the root works too.
 
-The zips are self-contained: the desktop app carries SDL3 and SDL3_image,
+The zips are self-contained: the desktop app carries SDL3, SDL3_image and AccessKit,
 and the server carries libcurl (`sqlite3` is linked in). The desktop zip also
 carries the server and its libcurl, for "Use local server". libcurl comes from
 curl.se and is built against the Windows certificate store, so no CA bundle is

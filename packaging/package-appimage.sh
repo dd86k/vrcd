@@ -4,6 +4,7 @@
 # Needs: appimagetool, linuxdeploy, and the SDL3, FreeType and HarfBuzz
 #        development libraries (libsdl3-dev, libfreetype-dev, libharfbuzz-dev)
 #        Bundles SDL3_image when installed (libsdl3-image0)
+#        On x86_64, unzip, for the AccessKit it downloads
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -101,6 +102,30 @@ if [[ -n "${SDL_IMAGE}" ]]; then
     EXTRA_LIBS=(--library "${SDL_IMAGE}")
 else
     echo "warning: SDL3_image not found, pictures other than PNG will not load" >&2
+fi
+# dentrite loads AccessKit at run time for screen readers. Follow the version its
+# c/accesskit.d was checked against. No AArch64 Linux build upstream.
+ACCESSKIT_VERSION=0.23.2
+ACCESSKIT_SHA256=c7fa84f8f34fca909f662375737a54f98b17cf9eae51fffd94ab3d9f662e3681
+if [[ "${ARCH}" == x86_64 ]]; then
+    ACCESSKIT_DIR="accesskit-c-${ACCESSKIT_VERSION}"
+    ACCESSKIT_ZIP="${SCRIPT_DIR}/packaging/deps/cache/${ACCESSKIT_DIR}.zip"
+    if [[ ! -s "${ACCESSKIT_ZIP}" ]]; then
+        echo "==> Fetching AccessKit..."
+        mkdir -p "$(dirname "${ACCESSKIT_ZIP}")"
+        curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --connect-timeout 20 \
+            -o "${ACCESSKIT_ZIP}.part" \
+            "https://github.com/AccessKit/accesskit-c/releases/download/${ACCESSKIT_VERSION}/${ACCESSKIT_DIR}.zip"
+        mv "${ACCESSKIT_ZIP}.part" "${ACCESSKIT_ZIP}"
+    fi
+    echo "${ACCESSKIT_SHA256}  ${ACCESSKIT_ZIP}" | sha256sum -c --quiet
+    unzip -q "${ACCESSKIT_ZIP}" "${ACCESSKIT_DIR}/LICENSE*" \
+        "${ACCESSKIT_DIR}/lib/linux/x86_64/shared/libaccesskit.so" -d "${WORKDIR}"
+    EXTRA_LIBS+=(--library "${WORKDIR}/${ACCESSKIT_DIR}/lib/linux/x86_64/shared/libaccesskit.so")
+    mkdir -p "${APPDIR}/usr/share/doc/accesskit"
+    cp "${WORKDIR}/${ACCESSKIT_DIR}"/LICENSE* "${APPDIR}/usr/share/doc/accesskit/"
+else
+    echo "warning: no AccessKit for ${ARCH}, screen readers will not work" >&2
 fi
 run_tool linuxdeploy \
     --appdir "${APPDIR}" \

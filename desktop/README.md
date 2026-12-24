@@ -106,6 +106,7 @@ what depends on a signal that moved is laid out and drawn again.
 | `views.d` | The side bar, the views and their panes, MORE, and the sign-in dialogs |
 | `bar.d`, `tile.d` | What is pinned to the side bar, and the tile that can be dragged onto it |
 | `vrcd.theme` | Built-in theme |
+| `access.d` | Status shapes, and what only screen readers hear |
 | `fonts.d`, `fontpref.d` | Font files on the system, and the font setting |
 | `faces.d`, `imagedisk.d` | Profile pictures, and pictures kept on disk across restarts |
 | `tray.d`, `logring.d` | Tray icon, and the log lines Diagnostics shows |
@@ -128,6 +129,9 @@ Log directories:
 - **SDL3:** 3.2.0 or newer
 - **FreeType** and **HarfBuzz**
 - **SDL3_image** (optional): pictures other than PNG. Loaded at run time when present
+- **AccessKit** (optional): screen readers, `libaccesskit.so` or `accesskit.dll` from accesskit-c 0.23.2. Loaded at run
+  time when present, `DENTRITE_ACCESSKIT` names the file if it is elsewhere. The Windows zip, Flatpak and x86_64
+  AppImage carry it, the .deb and AArch64 AppImage do not
 - **DMD**, **GDC**, or **LDC** (D compiler) and **DUB** for building
 
 Fonts are looked for in a `fonts` folder beside the binary first, then in the

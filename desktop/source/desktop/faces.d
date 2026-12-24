@@ -22,6 +22,8 @@ import dentrite.signals : effect;
 import dentrite.widgets.image : Fit, imageView;
 import dentrite.widgets.label : Label, label;
 
+import desktop.access : Unspoken;
+
 /// Thumbnail asked for behind a roster row.
 enum int ROW_FACE_SIZE = 128;
 
@@ -333,5 +335,6 @@ Node faceView(float side, string variant, FaceLook delegate() look)
             slot.setChildren(showing ? [face] : null);
         }
     });
-    return sized(w: side)(slot);
+    // The name is beside a face, and its initials would be read out before it.
+    return new Unspoken(sized(w: side)(slot));
 }

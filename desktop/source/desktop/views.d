@@ -21,6 +21,7 @@ import std.range : retro;
 import std.utf : count;
 
 import ddlogger;
+import dentrite.access : Live;
 import dentrite.containers;
 import dentrite.fontfind : FontFace, FontFamily;
 import dentrite.geom : Insets, Point, Rect;
@@ -55,6 +56,7 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
     PROFILE_NOTE_MAX, PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
+import desktop.access : Announcer, Arrivals, StatusMark;
 import desktop.bar : Pin, View, parsePins, pinNames, placePin, togglePin;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
     PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_HISTORY, PROTOCOL_MODERATION, PROTOCOL_NOTES,
@@ -346,16 +348,22 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
     });
     Node main = expanded(besidePane(layout, expanded(column()(head, body)), asidePane(link, layout, &go)));
 
-    Label state = label(() => linkState(link));
+    Label state = label(() => "● " ~ linkState(link));
     effect(() {
         state.setVariant(link.auth.get.kind != AuthKind.none ? "busy"
             : link.connected.get == false ? "offline" : "askMe");
     });
+    Announcer announcer = new Announcer;
+    effect(() { announcer.say(linkState(link)); });
+    // Room for clocks that disagree.
+    Arrivals arrivals = Arrivals(Clock.currTime.toUnixTime!long() - 60);
+    effect(() { announcer.say(arrivals.take(link.inbox.get)); });
     Node window = column()(
         expanded(row(cross: CrossAlign.stretch)(new TextSized(barWidth, float.nan, bar.node), main)),
         // Only while there is something to say, live is how it should be.
         shownWhile(() => link.auth.get.kind != AuthKind.none || link.connected.get == false
             || link.caughtUp.get == false, panel("status")(state)),
+        announcer,
     );
     return bar.withGhost(window);
 }
@@ -629,7 +637,10 @@ private final class SideBar
         // Badge in a side slot, out of the glyph's width, so the glyph centers like the others.
         Tile t = barTile(expanded(row(cross: CrossAlign.start)(spacer(), glyph, expanded(row()(pill)))), caption, on,
             () { go(v); });
-        t.accessName = viewTitle(v);
+        effect(() {
+            size_t n = unread();
+            t.accessName = n > 0 ? format("%s, %d unread", viewTitle(v), n) : viewTitle(v);
+        });
         t.setTooltip(viewTip(v));
         if (v != View.more)
             drags(t, Pin(v), viewTitle(v));
@@ -657,7 +668,7 @@ private final class SideBar
         effect(() { caption.setVariant(on() ? "navActive" : "nav"); });
         Tile t = barTile(face, caption, &on, () { layout.aside.set(on() ? "" : userId); });
         effect(() {
-            t.accessName = name();
+            t.accessName = name() ~ ", " ~ spokenStatus(friend.get.status);
             t.setTooltip(name());
             drags(t, Pin.friend(userId), name());
         });
@@ -680,8 +691,9 @@ private final class SideBar
         Tile t = new Tile(column(gap: 4, cross: CrossAlign.center)(face, caption), "bar",
             () { layout.aside.set(on() ? "" : selfKey); });
         effect(() { t.setVariant(on() ? "barOn" : "bar"); });
-        t.accessName = "Your status";
         effect(() {
+            string status = statusName(link.selfStatus.get);
+            t.accessName = status.length > 0 ? "Your status, " ~ status : "Your status";
             t.setTooltip(pieces([link.selfName.get, statusName(link.selfStatus.get), link.selfDescription.get]));
         });
         return t;
@@ -764,7 +776,7 @@ private void signInDialogs(Link link, Tree tree, Signal!uint putAside)
 /// Line atop a sign-in dialog: why the last answer was refused, in red, or `hint`.
 private Node promptLine(Link link, string delegate() hint)
 {
-    Label l = label(() => link.auth.get.error.length > 0 ? link.auth.get.error : hint(), wrap: true);
+    Label l = label(() => link.auth.get.error.length > 0 ? link.auth.get.error : hint(), wrap: true, live: Live.polite);
     effect(() { l.setVariant(link.auth.get.error.length > 0 ? "error" : "muted"); });
     return l;
 }
@@ -793,14 +805,14 @@ private Icon pngIcon(string png)
     }
 }
 
-/// Link state for the status bar, with a dot.
+/// Link state for the status bar and screen readers.
 private string linkState(Link link)
 {
     if (link.auth.get.kind != AuthKind.none)
-        return "● Sign-in needed";
+        return "Sign-in needed";
     if (link.connected.get)
-        return link.caughtUp.get ? "● Live" : "● Catching up";
-    return "● " ~ link.serverStatus.get;
+        return link.caughtUp.get ? "Live" : "Catching up";
+    return link.serverStatus.get;
 }
 
 // Feed
@@ -1582,7 +1594,14 @@ private Node rosterRow(Link link, RosterRow delegate() r, Signal!string chosen)
             return FaceLook.init;
         return FaceLook(true, x.title, link.face(x.imageFileId, x.imageVersion, ROW_FACE_SIZE, rowFacePixels));
     }
-    Node dot = statusDot(() => r().heading ? null : statusVariant(r().status));
+    /// Status for screen readers, empty where the note already is its name.
+    string spoken()
+    {
+        RosterRow x = r();
+        string name = spokenStatus(x.status);
+        return x.heading || x.note == name ? null : name;
+    }
+    Node dot = statusDot(() => r().heading ? null : statusVariant(r().status), statusDotSize, &spoken);
     Label title = label(() => r().title);
     // Gap inside the slot, since a row spaces even an empty one.
     Node lead = shownWhile(() => r().heading == false,
@@ -1844,7 +1863,7 @@ private Node[] noteEditor(Link link, string userId, Signal!string draft, Compute
     bool tooLong() => count(draft.get.strip) > PROFILE_NOTE_MAX;
     Label outcome = label(() => link.noteSaving.get ? "Saving" : link.noteError.get.length > 0
         ? "Failed: " ~ link.noteError.get : tooLong() ? format("At most %d characters.", PROFILE_NOTE_MAX) : "",
-        wrap: true);
+        wrap: true, live: Live.polite);
     effect(() { outcome.setVariant(link.noteSaving.get ? "muted" : "error"); });
 
     return [
@@ -2168,7 +2187,7 @@ private Node instanceFriend(Link link, FriendInfo f, Signal!string chosen)
     return listItem(onClick: () { chosen.set(f.userId); })(row(gap: 12)(
         faceView(rowFace, "face", () => FaceLook(true, f.displayName,
             link.face(f.imageFileId, f.imageVersion, ROW_FACE_SIZE, rowFacePixels))),
-        statusDot(statusVariant(f.status)),
+        statusDot(statusVariant(f.status), spokenStatus(f.status)),
         expanded(label(f.displayName, "strong")),
     ));
 }
@@ -2233,25 +2252,26 @@ private string pieces(string[] list)
 /// Side of a status dot.
 private enum float statusDotSize = 20;
 
-/// Status dot in the colour of panel variant `v`.
-private Node statusDot(string v)
+/// Status mark for panel variant `v`, `spoken` naming it for screen readers where no label does.
+private Node statusDot(string v, string spoken = null)
 {
-    return sized(w: statusDotSize, h: statusDotSize)(panel(v)(new Fixed(Size.init)));
+    StatusMark mark = new StatusMark(statusDotSize);
+    mark.show(v, spoken);
+    return mark;
 }
 
-/// Status dot `side` across following the panel variant `v` returns, blank on null.
-private Node statusDot(string delegate() v, float side = statusDotSize)
+/// Status mark `side` across following the panel variant `v` returns, blank on null. `spoken` as for a fixed one.
+private Node statusDot(string delegate() v, float side = statusDotSize, string delegate() spoken = null)
 {
-    Panel disc = panel()(new Fixed(Size.init));
-    effect(() {
-        string now = v();
-        if (disc.variant != now)
-        {
-            disc.variant = now;
-            disc.markNeedsPaint();
-        }
-    });
-    return sized(w: side, h: side)(disc);
+    StatusMark mark = new StatusMark(side);
+    effect(() { mark.show(v(), spoken ? spoken() : null); });
+    return mark;
+}
+
+/// Name of VRChat status `s` for screen readers, a friend without one being offline.
+private string spokenStatus(string s)
+{
+    return s.length > 0 ? statusName(s) : "Offline";
 }
 
 /// Label and dot variant for VRChat status `s`.
@@ -2778,7 +2798,7 @@ private string[] shelfStrip(Link link)
 private Node stuffHeader(Link link, Host host, InvSection delegate() open, Signal!string picked, Signal!string note,
     Signal!string chosen)
 {
-    Label count = label(() => shelfCount(link, open()), "muted");
+    Label count = label(() => shelfCount(link, open()), "muted", live: Live.polite);
     effect(() {
         Shelf sh = link.shelves[open()].get;
         count.setVariant(sh.error.length > 0 && sh.loading == false ? "error" : "muted");
@@ -2807,7 +2827,7 @@ private Node stuffHeader(Link link, Host host, InvSection delegate() open, Signa
     {
         return link.uploading.get ? "Uploading" : chosen.get.length > 0 ? "" : link.stuffOutcome.get;
     }
-    Label said = label(&saying, "muted", wrap: true);
+    Label said = label(&saying, "muted", wrap: true, live: Live.polite);
     effect(() { said.setVariant(link.stuffFailed.get ? "error" : "muted"); });
     Node saidSlot = column()();
     effect(() { saidSlot.setChildren(saying().length > 0 ? [cast(Node) said] : null); });
@@ -3151,7 +3171,7 @@ private Node[] stuffLines(Link link, StuffSubject s, Signal!string chosen, Signa
             "Delete " ~ (name.length > 0 ? name : "this") ~ " for good?",
             () { link.stuffAction(asPrint ? "delete_print" : "delete_file", id); }, can);
     Label said = label(() => link.stuffActing.get.length > 0 ? "Waiting for VRChat" : link.stuffOutcome.get,
-        "muted", wrap: true);
+        "muted", wrap: true, live: Live.polite);
     effect(() { said.setVariant(link.stuffFailed.get && link.stuffActing.get.length == 0 ? "error" : "muted"); });
     lines ~= said;
     return lines;
@@ -3234,7 +3254,7 @@ private Node moderatedList(Link link, Signal!string chosen, bool blocks)
         return acted.get && link.moderationOutcome.get.length > 0 ? link.moderationOutcome.get ~ ". " ~ count
             : count;
     }
-    Label status = label(&state, "muted", wrap: true);
+    Label status = label(&state, "muted", wrap: true, live: Live.polite);
     effect(() { status.setVariant(link.moderationsError.get.length > 0 ? "error" : "muted"); });
     Node list = keyedColumn(&entries, (ModerationEntry e) => e.userId ~ "#" ~ e.displayName,
         (ModerationEntry e) => moderatedRow(link, e, chosen, blocks, acted));
@@ -3328,7 +3348,7 @@ private Node groupList(Link link, Signal!string chosen)
         size_t shown = entries().length;
         return shown == all ? plural(all, "group") : format("%d of %s", shown, plural(all, "group"));
     }
-    Label status = label(&state, "muted", wrap: true);
+    Label status = label(&state, "muted", wrap: true, live: Live.polite);
     effect(() { status.setVariant(link.groupsError.get.length > 0 ? "error" : "muted"); });
     Node list = keyedColumn(&entries,
         (GroupEntry g) => format("%s#%s#%s#%d", g.id, g.name, groupNote(g), g.iconVersion),
@@ -4073,7 +4093,7 @@ private Node ruleList(Link link, Signal!string chosen)
         size_t n = link.rules.get.length;
         return n == 0 ? "No rules yet" : plural(n, "rule");
     }
-    Label status = label(&state, "muted", wrap: true);
+    Label status = label(&state, "muted", wrap: true, live: Live.polite);
     effect(() { status.setVariant(link.rulesError.get.length > 0 ? "error" : "muted"); });
     Node list = keyedColumn(&entries, (RuleRow r) => format("%s#%s#%s#%s", r.id, r.title, r.summary, r.enabled),
         (RuleRow r) => ruleRow(link, r, chosen));
@@ -4397,8 +4417,9 @@ private Node[] ruleLines(Link link, RuleDraft draft, Signal!string chosen, Signa
     lines ~= hrule();
     lines ~= shownWhile(() => draft.problem().length > 0, label(() => draft.problem(), "muted", wrap: true));
     lines ~= shownWhile(() => link.rulesError.get.length > 0,
-        label(() => "Not saved: " ~ link.rulesError.get, "error", wrap: true));
-    lines ~= row(gap: 16)(save, label(() => link.rulesSaving.get ? "Saving" : "", "muted"));
+        label(() => "Not saved: " ~ link.rulesError.get, "error", wrap: true, live: Live.polite));
+    lines ~= row(gap: 16)(save, label(() => link.rulesSaving.get ? "Saving" : "", "muted",
+        live: Live.polite));
     if (isNew)
         return lines;
 
@@ -4586,7 +4607,7 @@ private Node[] watchLines(Link link, string userId)
         return link.isWatched(userId) ? "A notification lands in the inbox when they come online."
             : "Puts a notification in the inbox when they come online.";
     }
-    Label l = label(&note, "muted", wrap: true);
+    Label l = label(&note, "muted", wrap: true, live: Live.polite);
     effect(() { l.setVariant(link.rulesError.get.length > 0 ? "error" : "muted"); });
     return [hrule(), row()(b), l];
 }
@@ -4627,7 +4648,7 @@ private Node stripPane(Signal!(string[]) dropped)
         size_t n = dropped.get.length;
         return n == 0 ? "Nothing queued" : plural(n, "file") ~ " queued";
     }
-    Label status = label(&said, "muted", wrap: true);
+    Label status = label(&said, "muted", wrap: true, live: Live.polite);
     effect(() { status.setVariant(failed.get ? "error" : "muted"); });
     return panel("pane")(column(gap: 10)(
         label("STRIP METADATA", "heading"),
@@ -4740,7 +4761,7 @@ private Node videoPane(bool delegate() visible)
             return "Not found. VRChat puts it in place the first time it runs.";
         }
     }
-    Label said = label(&note, "muted", wrap: true);
+    Label said = label(&note, "muted", wrap: true, live: Live.polite);
     effect(() { said.setVariant(outcome.get.length > 0 ? "error" : "muted"); });
     return panel("pane")(column(gap: 10)(
         label("VIDEO", "heading"),
@@ -5181,7 +5202,7 @@ private Node profileEditor(Link link, ProfileDraft draft, Computed!ProfileLookup
     foreach (size_t i, Signal!string l; draft.links)
         boxes ~= textBox(l, placeholder: "https://", accessName: format("Link %d", i + 1));
     Label outcome = label(() => link.profileSaving.get ? "Saving" : link.profileError.get.length > 0
-        ? "Failed: " ~ link.profileError.get : draft.problem(), wrap: true);
+        ? "Failed: " ~ link.profileError.get : draft.problem(), wrap: true, live: Live.polite);
     effect(() { outcome.setVariant(link.profileSaving.get ? "muted" : "error"); });
 
     return panel("pane")(column(gap: 14)(
@@ -5301,7 +5322,7 @@ private Node statusPane(Link link)
     foreach (string s; pickableStatuses)
         rows ~= statusRow(link, staged, s);
     Label outcome = label(() => link.statusPending.get ? "Sending" : link.statusError.get.length > 0
-        ? "Failed: " ~ link.statusError.get : tooLong() ? "Too long" : "", wrap: true);
+        ? "Failed: " ~ link.statusError.get : tooLong() ? "Too long" : "", wrap: true, live: Live.polite);
     effect(() { outcome.setVariant(link.statusError.get.length > 0 || tooLong() ? "error" : "muted"); });
 
     return panel("pane")(column(gap: 10)(
@@ -5606,7 +5627,8 @@ private Node settingsPage(Link link, Signal!uint putAside, Host host, FontPref f
     Node remoteFields = remoteServerFields(form);
     Node where = pad()(localFields);
     effect(() { where.setChildren([form.local.get ? localFields : remoteFields]); });
-    Label outcome = label(() => form.error.get.length > 0 ? form.error.get : "Saves the profile and connects with it.");
+    Label outcome = label(() => form.error.get.length > 0 ? form.error.get : "Saves the profile and connects with it.",
+        live: Live.polite);
     effect(() { outcome.setVariant(form.error.get.length > 0 ? "error" : "muted"); });
 
     return scroll()(pagePad()(column(gap: 16)(

@@ -43,6 +43,11 @@ The client is now called the desktop app, and its packages are renamed to match.
 - Pictures, Other and Diagnostics rows have their text on the left and a small
   button on the right. Pictures shows where its folders are.
 - Fixes Pictures and Settings running off their panels in a narrow window.
+- Works with screen readers through AccessKit, which the Windows zip, Flatpak and
+  x86_64 AppImage carry. Connection changes, new notifications and the outcome of
+  actions are read out.
+- Each status has a shape as well as a colour: disc for Online, triangle for Join
+  Me, diamond for Ask Me, square for Busy, ring for Offline.
 
 ### Server
 

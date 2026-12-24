@@ -189,9 +189,10 @@ if ($Target -in @('desktop', 'all'))
     # exists for the Linux build, which runs it inside the game's Proton prefix.
     New-Package -Component 'desktop' -Executable 'vrcd_desktop.exe' `
         -Extras @('server\vrcd_server.exe') `
-        -Libraries @('SDL3.dll', 'SDL3_image.dll', 'libcurl.dll') `
+        -Libraries @('SDL3.dll', 'SDL3_image.dll', 'accesskit.dll', 'libcurl.dll') `
         -Licenses @('SDL3-LICENSE.txt', 'SDL3_image-LICENSE.txt', 'curl-COPYING.txt', 'FreeType-LICENSE.txt',
-            'FreeType-FTL.txt', 'HarfBuzz-COPYING.txt', 'zlib-LICENSE.txt', 'libpng-LICENSE.txt')
+            'FreeType-FTL.txt', 'HarfBuzz-COPYING.txt', 'zlib-LICENSE.txt', 'libpng-LICENSE.txt',
+            'AccessKit-LICENSE.txt', 'AccessKit-LICENSE.chromium.txt')
 }
 
 if ($Target -in @('server', 'all'))

@@ -53,6 +53,18 @@ modules:
   # No SDL, FreeType or HarfBuzz modules: the runtime carries sdl3, sdl3-image,
   # freetype and harfbuzz, and the Sdk their development files.
 
+  ## AccessKit, loaded at run time for screen readers
+  # Follow the version dentrite's c/accesskit.d was checked against.
+  - name: accesskit
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 lib/linux/x86_64/shared/libaccesskit.so /app/lib/libaccesskit.so
+      - install -Dm644 -t /app/share/licenses/accesskit LICENSE-MIT LICENSE-APACHE LICENSE.chromium
+    sources:
+      - type: archive
+        url: https://github.com/AccessKit/accesskit-c/releases/download/0.23.2/accesskit-c-0.23.2.zip
+        sha256: c7fa84f8f34fca909f662375737a54f98b17cf9eae51fffd94ab3d9f662e3681
+
   ## vrcd desktop
   - name: vrcd-desktop
     buildsystem: simple

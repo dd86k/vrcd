@@ -8,6 +8,7 @@ module desktop.inbox;
 
 import std.string : startsWith;
 
+import vrcd.events : prettyNotifType;
 import vrcd.notifications : NotificationInfo, NotificationResponse;
 
 /// The pictures drawn on icon-only action buttons.
@@ -66,6 +67,29 @@ unittest
     assert(notifFamily("friendRequest") == NotifFamily.friend);
     assert(notifFamily("group.somethingNew") == NotifFamily.group);
     assert(notifFamily("somethingNew") == NotifFamily.other);
+}
+
+/// What a screen reader says when `n` arrives: its type, and who or what it is about.
+string arrivalText(ref const(NotificationInfo) n)
+{
+    string kind = prettyNotifType(n.notificationType);
+    if (n.notificationType == "vrcd.promoted" && n.title.length > 0)
+        kind = n.title;
+    string about = n.senderName.length > 0 ? n.senderName : n.title.length > 0 ? n.title : n.message;
+    return about.length > 0 && about != kind ? kind ~ ", " ~ about : kind;
+}
+
+unittest
+{
+    NotificationInfo n;
+    n.notificationType = "friendRequest";
+    string kind = arrivalText(n);
+    n.senderName = "Aster";
+    assert(arrivalText(n) == kind ~ ", Aster");
+    n.notificationType = "vrcd.promoted";
+    n.title = "Aster is online";
+    n.senderName = null;
+    assert(arrivalText(n) == "Aster is online");
 }
 
 /// The picture for a v2 notification response.

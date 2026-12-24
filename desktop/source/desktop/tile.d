@@ -6,7 +6,7 @@ module desktop.tile;
 
 import std.math : hypot;
 
-import dentrite.access : AccessAction, AccessInfo, AccessRequest, Role;
+import dentrite.access : AccessAction, AccessInfo, AccessRequest, Role, textOnly;
 import dentrite.geom : Color, Insets, Point, Rect;
 import dentrite.node : Constraints, CursorShape, DragAxes, Key, KeyEvent, Node, PaintContext, PointerEvent, PointerKind,
     Size;
@@ -110,6 +110,7 @@ final class Tile : Node
     {
         a.role = Role.button;
         a.label = accessName;
+        a.leaf = textOnly(this);
         a.allow(AccessAction.click);
     }
 

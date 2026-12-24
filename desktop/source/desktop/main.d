@@ -209,6 +209,7 @@ private int run(Options o, LogRing ring)
     // A screenshot is drawn hidden and at scale 1, so it is the size asked for on any display.
     wo.hidden = shooting;
     wo.scale = shooting ? 1 : 0;
+    wo.accessibility = shooting == false;
     scope Window w = new Window(wo);
 
     // A theme file keeps the sizes it sets.

@@ -57,6 +57,9 @@ $SDL3Version      = '3.4.18'
 $SDL3Sha256       = '78d84602ae616cfe26b33a73b7d3b9b6b56e8a6650e53d92c9c6ca938f747acd'
 $SDL3ImageVersion = '3.4.6'
 $SDL3ImageSha256  = 'b851a5203b3ecf928541eef6b563f7db39ec1b1732f130d9afc11050ac76c7a6'
+# Screen reader bridge dentrite loads. Follow the version its c\accesskit.d was checked against.
+$AccessKitVersion = '0.23.2'
+$AccessKitSha256  = 'c7fa84f8f34fca909f662375737a54f98b17cf9eae51fffd94ab3d9f662e3681'
 # curl.se's own builds. 8.11 is the floor: WebSocket support stopped being
 # experimental there, and the server's event stream is a WebSocket.
 $CurlBuild        = '8.21.0_7'
@@ -217,6 +220,20 @@ function Copy-ZipEntry
     {
         $archive.Dispose()
     }
+}
+
+# Optional: dentrite loads it at run time for screen readers.
+function Get-AccessKit
+{
+    Write-Host '==> AccessKit...'
+
+    $name = "accesskit-c-$AccessKitVersion.zip"
+    $url  = "https://github.com/AccessKit/accesskit-c/releases/download/$AccessKitVersion/$name"
+    $zip  = Get-Archive -Url $url -Name $name -Sha256 $AccessKitSha256
+
+    Copy-ZipEntry $zip 'lib/windows/x86_64/msvc/shared/accesskit.dll' (Join-Path $BinDir 'accesskit.dll')
+    Copy-ZipEntry $zip 'LICENSE-MIT' (Join-Path $LicenseDir 'AccessKit-LICENSE.txt')
+    Copy-ZipEntry $zip 'LICENSE.chromium' (Join-Path $LicenseDir 'AccessKit-LICENSE.chromium.txt')
 }
 
 # Package folder of dentrite in dub's cache, at the commit desktop\dub.sdl pins.
@@ -500,6 +517,7 @@ function Build-Sqlite
 New-Directories
 
 Get-SdlImage
+Get-AccessKit
 Get-DentriteLibraries
 Get-Curl
 Build-Sqlite
