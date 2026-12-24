@@ -125,7 +125,7 @@ class InstanceCache
             }
         }
 
-        logDebugging("resolve: cache miss for %s, fetching", location);
+        logDebug("resolve: cache miss for %s, fetching", location);
         CacheEntry fresh;
         bool ok = fetchInstance(location, fresh);
         long ttl;
@@ -143,7 +143,7 @@ class InstanceCache
         synchronized (cacheMutex)
         {
             cache[location] = fresh;
-            logDebugging("resolve: cached %s -> %d/%d ok=%s (ttl=%ds entries=%d)",
+            logDebug("resolve: cached %s -> %d/%d ok=%s (ttl=%ds entries=%d)",
                 location, fresh.nUsers, fresh.capacity, fresh.ok, ttl, cache.length);
         }
 
@@ -172,20 +172,20 @@ private:
         // Skip fetch if rate-limited.
         if (rateLimiter && rateLimiter.isBlocked())
         {
-            logWarn("Skipping instance fetch for %s: rate limited", location);
+            logWarning("Skipping instance fetch for %s: rate limited", location);
             return false;
         }
 
-        logDebugging("fetchInstance: GET /instances/%s", location);
+        logDebug("fetchInstance: GET /instances/%s", location);
         try
         {
             HTTPResponse resp = client.get("/instances/" ~ location);
-            logDebugging("fetchInstance: %s -> HTTP %d", location, resp.code);
+            logDebug("fetchInstance: %s -> HTTP %d", location, resp.code);
             if (rateLimiter)
                 rateLimiter.update(resp);
             if (resp.code != 200)
             {
-                logWarn("Failed to fetch instance %s: HTTP %d", location, resp.code);
+                logWarning("Failed to fetch instance %s: HTTP %d", location, resp.code);
                 return false;
             }
 
@@ -200,7 +200,7 @@ private:
         }
         catch (Exception e)
         {
-            logWarn("Error fetching instance %s: %s", location, e.msg);
+            logWarning("Error fetching instance %s: %s", location, e.msg);
             return false;
         }
     }

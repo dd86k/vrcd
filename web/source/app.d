@@ -105,7 +105,7 @@ int main(string[] args)
     }
 
     ConsoleAppender appender = new ConsoleAppender();
-    appender.setLogLevel(verbose ? LogLevel.trace : LogLevel.info);
+    appender.setLevels(logUpTo(verbose ? LogLevel.trace : LogLevel.info));
     logAddAppender(appender);
 
     // Resolved before anything else starts: the front-end is on disk, so a
@@ -119,7 +119,7 @@ int main(string[] args)
 
     SessionStore sessions = new SessionStore(webSecret);
     if (sessions.disabled)
-        logWarn("No --web-secret set: every route is open to anyone who can " ~
+        logWarning("No --web-secret set: every route is open to anyone who can " ~
             "reach %s:%u", listenAddr, listenPort);
 
     ServerLink link = new ServerLink(serverHost, serverPort, secret);
@@ -130,7 +130,7 @@ int main(string[] args)
     if (debugTools)
     {
         link.setDebugFakes(true);
-        logWarn("Debugging tools are on: the TOOLS tab can put fake " ~
+        logWarning("Debugging tools are on: the TOOLS tab can put fake " ~
             "notifications in the inbox");
     }
 
@@ -245,7 +245,7 @@ int main(string[] args)
             string token = sessions.login(formField(cast(const(char)[])req.payload, "secret"));
             if (token.length == 0)
             {
-                logWarn("Rejected sign-in attempt");
+                logWarning("Rejected sign-in attempt");
                 req.redirect(303, "/login?bad");
                 return;
             }
@@ -847,7 +847,7 @@ int main(string[] args)
             string *ticket = "ticket" in conn.params;
             if (ticket is null || sessions.redeemTicket(*ticket) == false)
             {
-                logWarn("Rejected WebSocket with a bad ticket");
+                logWarning("Rejected WebSocket with a bad ticket");
                 conn.close(1008, "unauthorized");
                 return;
             }
@@ -881,7 +881,7 @@ private string joinLocation(ubyte[] payload)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed join request: %s", ex.msg);
+        logWarning("Malformed join request: %s", ex.msg);
         return null;
     }
 
@@ -920,7 +920,7 @@ private bool notificationAction(ubyte[] payload, out NotifyRequest notify)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed notification request: %s", ex.msg);
+        logWarning("Malformed notification request: %s", ex.msg);
         return false;
     }
 
@@ -999,7 +999,7 @@ private bool statusRequest(ubyte[] payload, out StatusRequest status)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed status request: %s", ex.msg);
+        logWarning("Malformed status request: %s", ex.msg);
         return false;
     }
 
@@ -1051,7 +1051,7 @@ private bool profileRequest(ubyte[] payload, out ProfileRequest profile)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed profile request: %s", ex.msg);
+        logWarning("Malformed profile request: %s", ex.msg);
         return false;
     }
 
@@ -1127,7 +1127,7 @@ private bool contentAction(ubyte[] payload, out string action, out string id,
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed content request: %s", ex.msg);
+        logWarning("Malformed content request: %s", ex.msg);
         return false;
     }
 
@@ -1205,7 +1205,7 @@ private bool noteRequest(ubyte[] payload, out string userId, out string note)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed note request: %s", ex.msg);
+        logWarning("Malformed note request: %s", ex.msg);
         return false;
     }
 
@@ -1242,7 +1242,7 @@ private bool moderationAction(ubyte[] payload, out string action, out string use
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed moderation request: %s", ex.msg);
+        logWarning("Malformed moderation request: %s", ex.msg);
         return false;
     }
 
@@ -1294,7 +1294,7 @@ private bool uploadRequest(ubyte[] payload, out string tag, out string data,
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed upload request: %s", ex.msg);
+        logWarning("Malformed upload request: %s", ex.msg);
         return false;
     }
 
@@ -1351,7 +1351,7 @@ private bool debugAction(ubyte[] payload, out string action)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed debug request: %s", ex.msg);
+        logWarning("Malformed debug request: %s", ex.msg);
         return false;
     }
 
@@ -1397,7 +1397,7 @@ private bool groupAction(ubyte[] payload, out string action, out string groupId,
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException ex)
     {
-        logWarn("Malformed group request: %s", ex.msg);
+        logWarning("Malformed group request: %s", ex.msg);
         return false;
     }
 
@@ -1458,7 +1458,7 @@ private JSONValue requestObject(ubyte[] payload)
             return body_;
     }
     catch (JSONException ex)
-        logWarn("Malformed group admin request: %s", ex.msg);
+        logWarning("Malformed group admin request: %s", ex.msg);
     return JSONValue.init;
 }
 
@@ -1642,7 +1642,7 @@ private bool parseAuthAnswer(ubyte[] payload, out AuthAnswer answer)
     try body_ = parseJSON(cast(const(char)[])payload);
     catch (JSONException)
     {
-        logWarn("Malformed sign-in answer");
+        logWarning("Malformed sign-in answer");
         return false;
     }
 

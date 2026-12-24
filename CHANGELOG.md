@@ -53,6 +53,9 @@ The client is now called the desktop app, and its packages are renamed to match.
 - Stores your own location moves, for time spent together.
 - World names looked up for an event are now stored with it, so they no longer
   go missing when the feed is replayed.
+- Reads VRChat's rate limit headers over HTTP/2, `Retry-After` included. They
+  were silently ignored.
+- Gives up on a VRChat WebSocket connection attempt after 30 seconds.
 
 ### Web
 

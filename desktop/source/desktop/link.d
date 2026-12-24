@@ -1270,7 +1270,7 @@ final class Link
         }
         catch (Exception ex)
         {
-            logWarn("images: cache %s: %s", key, ex.msg);
+            logWarning("images: cache %s: %s", key, ex.msg);
             return null;
         }
         if (key == originalKey)
@@ -1862,7 +1862,7 @@ final class Link
                 try
                     apply(parseJSON(line));
                 catch (Exception ex)
-                    logWarn("link: bad message: %s", ex.msg);
+                    logWarning("link: bad message: %s", ex.msg);
             }
             if (feedDirty)
             {
@@ -1874,7 +1874,7 @@ final class Link
             // A pass that throws broadcasts nothing, and a button stuck busy is worse than another press.
             if (friendsRefreshing.peek && MonoTime.currTime >= refreshDeadline)
             {
-                logWarn("link: friends refresh: no roster within %s", REFRESH_DEADLINE);
+                logWarning("link: friends refresh: no roster within %s", REFRESH_DEADLINE);
                 friendsRefreshing.set(false);
             }
             LogLine[] fresh;
@@ -2346,7 +2346,7 @@ final class Link
                         originalBytes = bytes;
                 }
                 catch (Exception ex)
-                    logWarn("images: %s: %s", key, ex.msg);
+                    logWarning("images: %s: %s", key, ex.msg);
             }
             if (kept == false)
                 faceCache.storeFailure(key);

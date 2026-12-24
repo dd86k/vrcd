@@ -115,11 +115,11 @@ int main(string[] args)
     if (o.verbose ? attachConsole() : hasStderr())
     {
         ConsoleAppender console = new ConsoleAppender();
-        console.setLogLevel(level);
+        console.setLevels(logUpTo(level));
         logAddAppender(console);
     }
     LogRing ring = new LogRing(LOG_LINES);
-    ring.setLogLevel(level);
+    ring.setLevels(logUpTo(level));
     logAddAppender(ring);
     // Mock runs leave your files alone, the log included, unless told where.
     if (o.mock.length == 0 || o.logFile.length > 0)
@@ -221,7 +221,7 @@ private int run(Options o, LogRing ring)
         w.icon(icon);
     }
     catch (Exception ex)
-        logWarn("No window icon: %s", ex.msg);
+        logWarning("No window icon: %s", ex.msg);
 
     // The network and log threads wake the loop with this event, passed on as a dentrite wake so the hooks run
     // even while the window is hidden and alerts still go out from the tray.
@@ -338,12 +338,12 @@ private void logToFile(LogLevel level, string path)
     {
         mkdirRecurse(dirName(path));
         FileAppender file = new FileAppender(path);
-        file.setLogLevel(level);
+        file.setLevels(logUpTo(level));
         logAddAppender(file);
         logInfo("New launch of vrcd desktop, logging to %s", path);
     }
     catch (Exception ex)
-        logWarn("No log file at %s: %s", path, ex.msg);
+        logWarning("No log file at %s: %s", path, ex.msg);
 }
 
 /// Pins the clock to the scenario's "now", so times in a mock run do not drift.
@@ -362,7 +362,7 @@ private void loadScenarioClock(string path)
                 fixedNow = SysTime.fromISOExtString(v.str);
     }
     catch (Exception ex)
-        logWarn("Mock scenario %s: %s", path, ex.msg);
+        logWarning("Mock scenario %s: %s", path, ex.msg);
 }
 
 /// Whether stderr goes anywhere. On Windows a GUI-subsystem process only has one when it was redirected.

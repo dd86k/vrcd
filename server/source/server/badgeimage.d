@@ -128,7 +128,7 @@ class BadgeImageService
 
             try
             {
-                logDebugging("BadgeImage: GET %s", url);
+                logDebug("BadgeImage: GET %s", url);
                 HTTPResponse resp = client.get(url);
                 lastDownloadAt = MonoTime.currTime;
                 haveDownloadedOnce = true;
@@ -140,10 +140,7 @@ class BadgeImageService
                     return result;
                 }
 
-                // resp.bytes() aliases the client's own buffer, which the next
-                // request overwrites. This outlives the lock, so it owns its
-                // memory.
-                const(ubyte)[] data = resp.bytes().dup;
+                const(ubyte)[] data = resp.bytes();
                 if (data.length == 0)
                 {
                     remember(url, null, null, "Empty response");

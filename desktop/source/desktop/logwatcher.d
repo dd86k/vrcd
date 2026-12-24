@@ -124,7 +124,7 @@ class LogWatcher
         }
 
         string logDir = vrchatLogDir();
-        logDebugging("LogWatcher: resolved log dir=%s", logDir);
+        logDebug("LogWatcher: resolved log dir=%s", logDir);
         if (logDir is null || exists(logDir) == false)
         {
             logInfo("VRChat log directory not found, log watcher disabled");
@@ -192,7 +192,7 @@ class LogWatcher
             // then track from the end so only new events generate output.
             pos = backfillFromFile(latest.name);
             filePositions[latest.name] = pos;
-            logDebugging("LogWatcher: backfilled %s up to offset %d",
+            logDebug("LogWatcher: backfilled %s up to offset %d",
                 latest.name, pos);
             return;
         }
@@ -224,7 +224,7 @@ class LogWatcher
                 {
                     if (lineStart == retryOffset && retryCount >= maxLineRetries)
                     {
-                        logDebugging("LogWatcher: giving up on torn line at offset %d after %d retries",
+                        logDebug("LogWatcher: giving up on torn line at offset %d after %d retries",
                             lineStart, retryCount);
                         retryOffset = -1;
                         retryCount = 0;
@@ -276,7 +276,7 @@ class LogWatcher
             }
             long end = f.tell();
             f.close();
-            logDebugging("LogWatcher: backfill complete user='%s' world='%s' location='%s' players=%d",
+            logDebug("LogWatcher: backfill complete user='%s' world='%s' location='%s' players=%d",
                 localUser.displayName, currentWorldName, currentLocation, currentPlayers.length);
             return end;
         }
@@ -315,7 +315,7 @@ class LogWatcher
             splitPlayer(rest, displayName, userId);
             if (displayName.length > 0 && userId.length > 0)
             {
-                logDebugging("LogWatcher: local user authenticated as '%s' (%s)",
+                logDebug("LogWatcher: local user authenticated as '%s' (%s)",
                     displayName, userId);
                 localUser = TrackedPlayer(displayName.idup, userId.idup);
             }
@@ -328,7 +328,7 @@ class LogWatcher
 
         if (indexOf(line, "[Behaviour] OnLeftRoom") >= 0)
         {
-            logDebugging("LogWatcher: left room");
+            logDebug("LogWatcher: left room");
             roomLoading = true;
             currentPlayers = null;
             return;
@@ -343,7 +343,7 @@ class LogWatcher
             string name = stripRight(line[enterIdx + enterMarker.length .. $]);
             if (name.length > 0)
             {
-                logDebugging("LogWatcher: entering room '%s'", name);
+                logDebug("LogWatcher: entering room '%s'", name);
                 currentWorldName = name.idup;
             }
             return;
@@ -366,7 +366,7 @@ class LogWatcher
                     string location = stripRight(line[locStart .. $]);
                     if (location.length > 0)
                     {
-                        logDebugging("LogWatcher: joining instance %s", location);
+                        logDebug("LogWatcher: joining instance %s", location);
                         currentLocation = location.idup;
                         currentPlayers = null;
                         pushLocationEvent(currentLocation);
@@ -399,7 +399,7 @@ class LogWatcher
 
             if (displayName.length > 0)
             {
-                logDebugging("LogWatcher: player joined '%s' (id=%s) now=%d players",
+                logDebug("LogWatcher: player joined '%s' (id=%s) now=%d players",
                     displayName, userId, currentPlayers.length + 1);
                 addPlayer(displayName, userId);
                 if (isLocalUser(displayName, userId))
@@ -432,7 +432,7 @@ class LogWatcher
 
             if (displayName.length > 0)
             {
-                logDebugging("LogWatcher: player left '%s' (id=%s)",
+                logDebug("LogWatcher: player left '%s' (id=%s)",
                     displayName, userId);
                 removePlayer(displayName);
                 pushEvent(LogEvent.playerLeft, displayName, userId);
@@ -506,7 +506,7 @@ class LogWatcher
 
         if (videoUrl.length > 0)
         {
-            logDebugging("LogWatcher: url-video url=%s user=%s", videoUrl, videoUser);
+            logDebug("LogWatcher: url-video url=%s user=%s", videoUrl, videoUser);
             pushUrlEvent(LogEvent.urlVideo, videoUrl, videoUser);
             return;
         }
@@ -523,7 +523,7 @@ class LogWatcher
                 string url = rest[0 .. $ - 1].idup;
                 if (isLocalRequest(url) == false)
                 {
-                    logDebugging("LogWatcher: resource-load-string url=%s", url);
+                    logDebug("LogWatcher: resource-load-string url=%s", url);
                     pushUrlEvent(LogEvent.urlString, url, "");
                 }
             }
@@ -542,7 +542,7 @@ class LogWatcher
                 string url = rest[0 .. $ - 1].idup;
                 if (isLocalRequest(url) == false)
                 {
-                    logDebugging("LogWatcher: resource-load-image url=%s", url);
+                    logDebug("LogWatcher: resource-load-image url=%s", url);
                     pushUrlEvent(LogEvent.urlImage, url, "");
                 }
             }
@@ -583,7 +583,7 @@ class LogWatcher
             // as it takes VRChat to write and release the picture, well past
             // the point where readln has recycled the line buffer underneath it.
             string localPath = translateVRChatPath(logPath).idup;
-            logDebugging("LogWatcher: photo-taken logPath=%s localPath=%s writeMetadata=%s",
+            logDebug("LogWatcher: photo-taken logPath=%s localPath=%s writeMetadata=%s",
                 logPath, localPath, writeMetadata);
 
             // Write metadata in a background thread so the log watcher keeps up

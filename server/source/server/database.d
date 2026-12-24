@@ -186,7 +186,7 @@ class Database
             foreach (row; db.query("SELECT last_insert_rowid()"))
             {
                 long id = row[0].to!long;
-                logDebugging("storeEvent: assigned id=%d type=%s", id, event.typeRaw);
+                logDebug("storeEvent: assigned id=%d type=%s", id, event.typeRaw);
                 return id;
             }
         }
@@ -204,7 +204,7 @@ class Database
     /// wants and the one a front-end with a capped feed throws away again.
     auto queryEventsAfterTail(long afterId, int limit)
     {
-        logDebugging("queryEventsAfterTail: afterId=%d limit=%d", afterId, limit);
+        logDebug("queryEventsAfterTail: afterId=%d limit=%d", afterId, limit);
         return db.query(
             "SELECT id, received_at, event_type, data FROM " ~
             "(SELECT id, received_at, event_type, data FROM ws_events " ~
@@ -224,7 +224,7 @@ class Database
     /// or not.
     auto queryEventsBefore(long beforeId, int limit = 100)
     {
-        logDebugging("queryEventsBefore: beforeId=%d limit=%d", beforeId, limit);
+        logDebug("queryEventsBefore: beforeId=%d limit=%d", beforeId, limit);
 
         string anchorAt;
         long anchorId;
@@ -303,7 +303,7 @@ class Database
     /// Log a WebSocket connection event.
     void logConnection(string eventType)
     {
-        logDebugging("logConnection: %s", eventType);
+        logDebug("logConnection: %s", eventType);
         synchronized (writeLock)
         foreach (_; db.query(
             "INSERT INTO ws_connection_log (timestamp, event) VALUES (" ~ SQL_NOW ~ ", ?)",
@@ -442,7 +442,7 @@ class Database
             world.worldVersion.to!string,
         )) {}
 
-        logDebugging("cacheWorld: stored %s -> %s", world.id, world.name);
+        logDebug("cacheWorld: stored %s -> %s", world.id, world.name);
     }
 
     /// Read a value from the persistent key-value store.
@@ -690,7 +690,7 @@ private:
         string tag = getState("import_pending");
         if (tag.length == 0)
             return;
-        logWarn("Removing unfinished import %s", tag);
+        logWarning("Removing unfinished import %s", tag);
         if (deleteImport(tag) > 0)
             bumpEventsEpoch();
     }

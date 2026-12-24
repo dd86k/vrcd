@@ -166,10 +166,10 @@ version (Windows)
             openVRChatInstance(location);
             return IPCJoinPoll.launched;
         case rejected:
-            logWarn("IPC join: VRChat rejected '%s'", location);
+            logWarning("IPC join: VRChat rejected '%s'", location);
             return IPCJoinPoll.failed;
         case error:
-            logWarn("IPC join: pipe I/O error or timeout");
+            logWarning("IPC join: pipe I/O error or timeout");
             return IPCJoinPoll.failed;
         }
     }
@@ -229,7 +229,7 @@ private string findPipeHelper()
         }
         catch (Exception ex)
         {
-            logWarn("IPC join: writing %s: %s", helper, ex.msg);
+            logWarning("IPC join: writing %s: %s", helper, ex.msg);
         }
     }
     return exists(helper) ? helper : null;
@@ -314,7 +314,7 @@ private ProtonProcess findVRChatProcess()
     }
     catch (Exception ex)
     {
-        logWarn("findVRChatProcess: /proc scan failed: %s", ex.msg);
+        logWarning("findVRChatProcess: /proc scan failed: %s", ex.msg);
     }
     return result;
 }
@@ -397,14 +397,14 @@ IPCJoinStart startVRChatIPCJoin(string location)
     ProtonProcess game = findVRChatProcess();
     if (game.wine is null)
     {
-        logWarn("IPC join: no VRChat Wine process found in /proc");
+        logWarning("IPC join: no VRChat Wine process found in /proc");
         return IPCJoinStart.unavailable;
     }
 
     string helper = findPipeHelper();
     if (helper is null)
     {
-        logWarn("IPC join: vrcd-pipehelper.exe not embedded, nor next to vrcd_desktop or in config dir");
+        logWarning("IPC join: vrcd-pipehelper.exe not embedded, nor next to vrcd_desktop or in config dir");
         return IPCJoinStart.unavailable;
     }
 
@@ -453,9 +453,9 @@ IPCJoinPoll pollVRChatIPCJoin(out string location)
     {
         if (MonoTime.currTime - ipcJoinStart < ipcJoinTimeout)
             return IPCJoinPoll.running;
-        logWarn("IPC join: timed out after %s, killing helper", ipcJoinTimeout);
+        logWarning("IPC join: timed out after %s, killing helper", ipcJoinTimeout);
         try { kill(ipcJoinPid); wait(ipcJoinPid); }
-        catch (Exception ex) { logWarn("IPC join: kill: %s", ex.msg); }
+        catch (Exception ex) { logWarning("IPC join: kill: %s", ex.msg); }
         res.status = -1;
     }
 
@@ -472,8 +472,8 @@ IPCJoinPoll pollVRChatIPCJoin(out string location)
     // 2 comes from the helper: it reached a wineserver, but not one with a
     // launch pipe in it, so it is not the one the game listens in.
     if (res.status == 2)
-        logWarn("IPC join: no launch pipe in the prefix; wrong wineserver?");
+        logWarning("IPC join: no launch pipe in the prefix; wrong wineserver?");
     else
-        logWarn("IPC join: helper exit %d", res.status);
+        logWarning("IPC join: helper exit %d", res.status);
     return IPCJoinPoll.failed;
 }

@@ -78,7 +78,7 @@ void cmdRun(ref Config config)
     import core.thread : Thread;
     import core.time : dur;
 
-    logDebugging("cmdRun: dbPath=%s listen=%s:%d credsPath=%s cookiePath=%s",
+    logDebug("cmdRun: dbPath=%s listen=%s:%d credsPath=%s cookiePath=%s",
         config.dbPath, config.listenAddr, config.listenPort,
         config.credentialsPath, config.cookieJarPath);
 
@@ -158,7 +158,7 @@ void cmdRun(ref Config config)
     // Only a listener makes an unauthenticated connection possible. Holding
     // the pipe already means being the process that started this one.
     if (wantListener && config.apiSecret.length == 0)
-        logWarn("No --secret set, clients can connect without authentication");
+        logWarning("No --secret set, clients can connect without authentication");
 
     // Initialize TLS context if cert and key are configured.
     void* tlsCtx;
@@ -180,7 +180,7 @@ void cmdRun(ref Config config)
         }
         else
         {
-            logWarn("TLS not available: OpenSSL could not be loaded");
+            logWarning("TLS not available: OpenSSL could not be loaded");
             if (config.tlsOnly)
             {
                 logError("tls_only is set but TLS is not available");
@@ -189,7 +189,7 @@ void cmdRun(ref Config config)
         }
     }
     else if (hasCert || hasKey)
-        logWarn("TLS partially configured; both tls_cert and tls_key are required");
+        logWarning("TLS partially configured; both tls_cert and tls_key are required");
 
     // Attach the pipe and announce whichever ways in are actually open. The
     // pipe closing means the front-end is gone, which for an embedded server
@@ -447,7 +447,7 @@ void cmdRun(ref Config config)
             ? MonoTime.currTime - wsDisconnectedAt : Duration.max;
         if (gap < RESEED_GAP_THRESHOLD)
         {
-            logDebugging("WS gap was %s, skipping re-seed", gap);
+            logDebug("WS gap was %s, skipping re-seed", gap);
             return;
         }
 
@@ -482,7 +482,7 @@ void cmdRun(ref Config config)
     {
         string notifError;
         if (apiServer.seedNotifications(notifError) == false)
-            logWarn("Notification seed failed (retried on re-seed): %s", notifError);
+            logWarning("Notification seed failed (retried on re-seed): %s", notifError);
     }
 
     // Bundles that arrived while the server was down send no event.
@@ -612,7 +612,7 @@ void doReseed(HTTPClient client, RateLimitTracker rateLimiter,
         allFriends = fetchAllFriendsLocked(client, rateLimiter, reauth);
         if (allFriends.length == 0)
         {
-            logWarn("Re-seed: bulk fetch returned no friends, aborting pass");
+            logWarning("Re-seed: bulk fetch returned no friends, aborting pass");
             return;
         }
 
@@ -669,14 +669,14 @@ private JSONValue[] fetchAllFriendsLocked(HTTPClient client, RateLimitTracker ra
             if (resp.code == 401 && reauth && reauthed == false)
             {
                 reauthed = true;
-                logWarn("Friends fetch got HTTP 401; re-authenticating and retrying");
+                logWarning("Friends fetch got HTTP 401; re-authenticating and retrying");
                 reauth();
                 continue; // Retry the same page with the refreshed session.
             }
 
             if (resp.code != 200)
             {
-                logWarn("Failed to fetch friends (offline=%s offset=%d): HTTP %d",
+                logWarning("Failed to fetch friends (offline=%s offset=%d): HTTP %d",
                     offlinePage, offset, resp.code);
                 break;
             }
@@ -684,7 +684,7 @@ private JSONValue[] fetchAllFriendsLocked(HTTPClient client, RateLimitTracker ra
             JSONValue json = parseJSON(resp.text);
             if (json.type != JSONType.array)
             {
-                logWarn("Unexpected friends response type");
+                logWarning("Unexpected friends response type");
                 break;
             }
 
@@ -717,13 +717,13 @@ private void repairBrokenFriendsLocked(ref JSONValue[] friendsArr,
     {
         if (rateLimiter.isBlocked())
         {
-            logWarn("Repair pass skipped: rate limited");
+            logWarning("Repair pass skipped: rate limited");
             return;
         }
         int remaining = rateLimiter.getRemaining();
         if (remaining >= 0 && remaining < REPAIR_HEADROOM)
         {
-            logWarn("Repair pass skipped: rate-limit headroom low (%d < %d)",
+            logWarning("Repair pass skipped: rate-limit headroom low (%d < %d)",
                 remaining, REPAIR_HEADROOM);
             return;
         }
@@ -788,7 +788,7 @@ private void repairBrokenFriendsLocked(ref JSONValue[] friendsArr,
                 rateLimiter.update(resp);
             if (resp.code != 200)
             {
-                logWarn("Repair: GET /users/%s -> HTTP %d", userId, resp.code);
+                logWarning("Repair: GET /users/%s -> HTTP %d", userId, resp.code);
                 continue;
             }
             JSONValue fresh = parseJSON(resp.text);
@@ -796,12 +796,12 @@ private void repairBrokenFriendsLocked(ref JSONValue[] friendsArr,
                 continue;
             friendsArr[i] = fresh;
             ++repairedCount;
-            logDebugging("Repair: refreshed %s (platform=%s location=%s -> new)",
+            logDebug("Repair: refreshed %s (platform=%s location=%s -> new)",
                 userId, platform, location);
         }
         catch (Exception e)
         {
-            logWarn("Repair: GET /users/%s failed: %s", userId, e.msg);
+            logWarning("Repair: GET /users/%s failed: %s", userId, e.msg);
         }
     }
 }
@@ -835,13 +835,13 @@ private int backfillWorldNamesLocked(JSONValue[] friendsArr,
         {
             if (rateLimiter.isBlocked())
             {
-                logWarn("World-name backfill stopping: rate limited");
+                logWarning("World-name backfill stopping: rate limited");
                 break;
             }
             int remaining = rateLimiter.getRemaining();
             if (remaining >= 0 && remaining < REPAIR_HEADROOM)
             {
-                logWarn("World-name backfill stopping: headroom low (%d)", remaining);
+                logWarning("World-name backfill stopping: headroom low (%d)", remaining);
                 break;
             }
         }
@@ -884,13 +884,13 @@ private int backfillInstancesLocked(JSONValue[] friendsArr,
         {
             if (rateLimiter.isBlocked())
             {
-                logWarn("Instance backfill stopping: rate limited");
+                logWarning("Instance backfill stopping: rate limited");
                 break;
             }
             int remaining = rateLimiter.getRemaining();
             if (remaining >= 0 && remaining < REPAIR_HEADROOM)
             {
-                logWarn("Instance backfill stopping: headroom low (%d)", remaining);
+                logWarning("Instance backfill stopping: headroom low (%d)", remaining);
                 break;
             }
         }
@@ -915,7 +915,7 @@ private int backfillInstancesLocked(JSONValue[] friendsArr,
 void ingestEvent(VRCEvent event, APIServer apiServer, Database store,
     WorldCache worldCache, DropaPortal dropaPortal)
 {
-    logDebugging("ingestEvent: type=%s", event.typeRaw);
+    logDebug("ingestEvent: type=%s", event.typeRaw);
     FriendsTracker tracker = apiServer.getFriendsTracker();
 
     tracker.enrichContent(event);
@@ -1218,7 +1218,7 @@ int main(string[] args)
         try
         {
             FileAppender fileAppender = new FileAppender(config.logFilePath);
-            fileAppender.setLogLevel(logLevel);
+            fileAppender.setLevels(logUpTo(logLevel));
             logAddAppender(fileAppender);
         }
         catch (Exception ex)
@@ -1230,29 +1230,29 @@ int main(string[] args)
     else
     {
         ConsoleAppender logAppender = new ConsoleAppender();
-        logAppender.setLogLevel(logLevel);
+        logAppender.setLevels(logUpTo(logLevel));
         logAddAppender(logAppender);
     }
     
     // Useless: [ddcurl.utils:35] data=74DF5C6EE6ED size=105
-    logSetModuleLevel("ddcurl.utils", LogLevel.none);
+    logSetModuleLevels("ddcurl.utils", LogLevel.none);
     // Noise at rest: [ddcurl.websocket:86] curl_ws_recv: code=0 curl_ws_frame
     // { age=0 flags=1 offset=0 left=0 len=2976 }. Kept under --verbose anyway:
     // `flags` is the only place the frame *kind* is visible, since ddcurl's
     // WebSocketMessage carries a status and a close code but not the opcode.
-    logSetModuleLevel("ddcurl.websocket", config.verbose ? LogLevel.trace : LogLevel.none);
+    logSetModuleLevels("ddcurl.websocket", logUpTo(config.verbose ? LogLevel.trace : LogLevel.none));
     // Do NOT mute this module: server.main only logs the two transitions,
     // never why. Close codes, handshake HTTP status, curl errors and the
     // backoff decision are all reported from here, and a muted module is how
     // a flapping connection reads as a clean log.
-    logSetModuleLevel("server.vrchat.websocket", config.verbose ? LogLevel.debugging : LogLevel.info);
+    logSetModuleLevels("server.vrchat.websocket", logUpTo(config.verbose ? LogLevel.debugging : LogLevel.info));
     // Useless: [server.api:473] sendLine: len=16
     // The other two offenders (per-message dispatch and "pong received") no
     // longer fire for ping/pong at all, so only the trace level needs capping.
     // Do NOT mute this module outright: client connects, drops, pong timeouts
     // and stalled sends are all reported from here, and losing those warnings
     // means a client silently stops receiving events with nothing in the log.
-    logSetModuleLevel("server.api", config.verbose ? LogLevel.debugging : LogLevel.info);
+    logSetModuleLevels("server.api", logUpTo(config.verbose ? LogLevel.debugging : LogLevel.info));
     // ddhttp.http has some useful and useless entries, don't disable it yet
     
     // Throws and prints by default

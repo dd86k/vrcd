@@ -189,12 +189,12 @@ private:
                         {
                             VRCEvent event = parseNewVrcEvent(message);
                             // event.content.toString().length is wasteful, by the way
-                            logDebugging("WS parsed event: type=%s length=%s", event.typeRaw, message.length);
+                            logDebug("WS parsed event: type=%s length=%s", event.typeRaw, message.length);
                             // A frame that parses to an empty type is not a
                             // normal event; surface the raw payload so we can
                             // tell an auth/error frame from a genuine event.
                             if (event.typeRaw.length == 0)
-                                logWarn("WS event with empty type, raw: %s", message);
+                                logWarning("WS event with empty type, raw: %s", message);
                             onEvent(event);
                         }
                         catch (Exception e)
@@ -329,10 +329,10 @@ private:
         //       Test if it is compatible
         string url = "wss://pipeline.vrchat.cloud/?auth=" ~ authToken;
         logInfo("Connecting to VRChat WebSocket...");
-        logDebugging("WS URL: wss://pipeline.vrchat.cloud/?auth=<redacted, %d chars>", authToken.length);
+        logDebug("WS URL: wss://pipeline.vrchat.cloud/?auth=<redacted, %d chars>", authToken.length);
 
         WebSocketClient client = new WebSocketClient();
-        client.addHeader("User-Agent", USER_AGENT);
+        client.setUserAgent(USER_AGENT);
         client.setVerbose(false);
         ws = client.connect(url);
         ws.setPollTimeout(cast(int)KEEPALIVE_INTERVAL.total!"msecs");

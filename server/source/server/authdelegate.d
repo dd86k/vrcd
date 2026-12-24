@@ -159,11 +159,11 @@ class AuthDelegator
 
         if (pending is null)
         {
-            logWarn("Received auth_response but no pending request, ignoring");
+            logWarning("Received auth_response but no pending request, ignoring");
             return;
         }
 
-        logDebugging("submitResponse: cancelled=%s usernameLen=%d codeLen=%d",
+        logDebug("submitResponse: cancelled=%s usernameLen=%d codeLen=%d",
             resp.cancelled, resp.username.length, resp.code.length);
         response = new AuthResponse(resp.username, resp.password, resp.code, resp.cancelled);
         cond.notify();
@@ -300,7 +300,7 @@ class DropaPortalDelegator
         scope(exit) mtx.unlock();
         if (active == false)
         {
-            logDebugging("DropaPortalDelegator.cancel: no active pair flow, ignoring");
+            logDebug("DropaPortalDelegator.cancel: no active pair flow, ignoring");
             return;
         }
         cancelled = true;

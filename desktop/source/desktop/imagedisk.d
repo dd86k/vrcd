@@ -26,7 +26,7 @@ struct ImageDisk
             dir = folder;
         }
         catch (Exception ex)
-            logWarn("images: cache %s: %s", folder, ex.msg);
+            logWarning("images: cache %s: %s", folder, ex.msg);
     }
 
     /// Bytes kept under `key`, or null.
@@ -39,7 +39,7 @@ struct ImageDisk
             return cast(ubyte[]) read(path);
         catch (Exception ex)
         {
-            logWarn("images: cache %s: %s", key, ex.msg);
+            logWarning("images: cache %s: %s", key, ex.msg);
             return null;
         }
     }
@@ -57,7 +57,7 @@ struct ImageDisk
             rename(tmp, path);
         }
         catch (Exception ex)
-            logWarn("images: cache %s: %s", key, ex.msg);
+            logWarning("images: cache %s: %s", key, ex.msg);
     }
 
     /// File of `key`, or null when nothing is kept or the key is not a plain file name.

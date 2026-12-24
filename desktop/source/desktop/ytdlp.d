@@ -138,7 +138,7 @@ bool toggleYtdlp()
             return false;
         }
     case missing:
-        logWarn("ytdlp: not found at %s, nothing to toggle", ytdlpPath());
+        logWarning("ytdlp: not found at %s, nothing to toggle", ytdlpPath());
         return false;
     }
 }

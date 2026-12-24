@@ -6,9 +6,9 @@ copyright "Copyright © 2026, dd86k <dd@dax.moe>"
 license "BSD-3-Clause-Clear"
 
 dependency "bindbc-sdl" version="==2.4.4"
-dependency "ddlogger" repository="git+https://github.com/dd86k/ddlogger.git" version="dcab663a80d496c1d3c7fee4c406ed7f763e5fdb"
+dependency "ddlogger" version="==1.0.0"
 # Needs FreeType and HarfBuzz.
-dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="8335039bce8c6651df5279b573cf6f7ab0058c45"
+dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="535c0228bd1d81c4655861fc79ada345cdf70e16"
 
 # Needed when adding configurations
 mainSourceFile "source/desktop/main.d"

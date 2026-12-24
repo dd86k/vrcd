@@ -737,7 +737,7 @@ class ServerLink
             ++promotionList.answered;
         }
         notifyChange();
-        logWarn("Promotion rules dropped: %s", error);
+        logWarning("Promotion rules dropped: %s", error);
     }
 
     /// Outcome of the most recent mute, block or unfriend.
@@ -948,7 +948,7 @@ class ServerLink
         }
         notifyChange();
 
-        logWarn("Group %s for %s dropped: %s", action, groupId, error);
+        logWarning("Group %s for %s dropped: %s", action, groupId, error);
     }
 
     /// Look one group pane up, asking vrcd-server for it when it is not held.
@@ -975,7 +975,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching group %s", groupId);
+        logDebug("Fetching group %s", groupId);
         bool sent = sendMessage(JSONValue([
             "type":     JSONValue("get_group"),
             "group_id": JSONValue(groupId),
@@ -1015,7 +1015,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching world %s", worldId);
+        logDebug("Fetching world %s", worldId);
         bool sent = sendMessage(JSONValue([
             "type":     JSONValue("get_world"),
             "world_id": JSONValue(worldId),
@@ -1056,7 +1056,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching history for %s", userId);
+        logDebug("Fetching history for %s", userId);
         bool sent = sendMessage(JSONValue([
             "type":    JSONValue("get_user_history"),
             "user_id": JSONValue(userId),
@@ -1113,7 +1113,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching %s of %s at %d", list, groupId, offset);
+        logDebug("Fetching %s of %s at %d", list, groupId, offset);
         JSONValue message = JSONValue([
             "type":     JSONValue("get_group_admin"),
             "group_id": JSONValue(groupId),
@@ -1189,7 +1189,7 @@ class ServerLink
         }
         notifyChange();
 
-        logWarn("Group admin %s for %s dropped: %s", action, groupId, error);
+        logWarning("Group admin %s for %s dropped: %s", action, groupId, error);
     }
 
     /// Look a group's announcement up, asking vrcd-server for it when it is
@@ -1216,7 +1216,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching announcement for %s", groupId);
+        logDebug("Fetching announcement for %s", groupId);
         bool sent = sendMessage(JSONValue([
             "type":     JSONValue("get_group_announcement"),
             "group_id": JSONValue(groupId),
@@ -1391,7 +1391,7 @@ class ServerLink
             break;
 
         default:
-            logWarn("Refusing unknown content action: %s", action);
+            logWarning("Refusing unknown content action: %s", action);
             return;
         }
 
@@ -1544,7 +1544,7 @@ class ServerLink
             return ProfileLookup(ProfileState.failed, null, unavailable);
         }
 
-        logDebugging("Fetching profile for %s", userId);
+        logDebug("Fetching profile for %s", userId);
         bool sent = sendMessage(JSONValue([
             "type":    JSONValue("get_user"),
             "user_id": JSONValue(userId),
@@ -1625,7 +1625,7 @@ class ServerLink
     /// for a headless server means it stops waiting and exits.
     bool cancelAuth()
     {
-        logWarn("Cancelling the VRChat sign-in vrcd-server asked for");
+        logWarning("Cancelling the VRChat sign-in vrcd-server asked for");
         return answerAuth(JSONValue([
             "type":      JSONValue("auth_response"),
             "cancelled": JSONValue(true),
@@ -1750,7 +1750,7 @@ class ServerLink
             lastProfile = asked;
         notifyChange();
 
-        logWarn("Profile edit dropped: no link to vrcd-server");
+        logWarning("Profile edit dropped: no link to vrcd-server");
     }
 
     /// Write our note on `userId`, empty to clear it. Safe to call from an HTTP
@@ -1793,7 +1793,7 @@ class ServerLink
             lastNote = asked;
         notifyChange();
 
-        logWarn("Note edit dropped: no link to vrcd-server");
+        logWarning("Note edit dropped: no link to vrcd-server");
     }
 
     /// Answer a notification: `accept` or `hide` on a v1 one, `respond` or
@@ -2073,7 +2073,7 @@ private:
             lastContentAction = result;
         notifyChange();
 
-        logWarn("Content %s for %s dropped: no link to vrcd-server", action,
+        logWarning("Content %s for %s dropped: no link to vrcd-server", action,
             id.length > 0 ? id : "(none)");
     }
 
@@ -2141,7 +2141,7 @@ private:
             lastModeration = result;
         notifyChange();
 
-        logWarn("Moderation %s for %s dropped: %s", action, userId, error);
+        logWarning("Moderation %s for %s dropped: %s", action, userId, error);
     }
 
     /// Best-known name for a user: the roster first, then the moderation
@@ -2191,7 +2191,7 @@ private:
     {
         if (sendMessage(message) == false)
         {
-            logWarn("Sign-in answer dropped: no link to vrcd-server");
+            logWarning("Sign-in answer dropped: no link to vrcd-server");
             return false;
         }
 
@@ -2381,7 +2381,7 @@ private:
             // a connection that is gone.
             synchronized (stateMutex)
                 inbox = null;
-            logWarn("Server protocol is too old for the inbox " ~
+            logWarning("Server protocol is too old for the inbox " ~
                 "(needs v%d, server is v%d)",
                 PROTOCOL_NOTIFICATIONS, status().serverVersion);
         }
@@ -2402,7 +2402,7 @@ private:
             }
             notifyChange();
 
-            logWarn("Server protocol is too old for mutes and blocks " ~
+            logWarning("Server protocol is too old for mutes and blocks " ~
                 "(needs v%d, server is v%d)",
                 PROTOCOL_MODERATION, status().serverVersion);
         }
@@ -2467,7 +2467,7 @@ private:
             JSONValue message = readMessage();
             if (message.type != JSONType.object)
             {
-                logWarn("Server closed the connection");
+                logWarning("Server closed the connection");
                 return;
             }
 
@@ -2571,7 +2571,7 @@ private:
             string listError = jsonString(message, "error");
             if (listError.length > 0)
             {
-                logWarn("Could not fetch notifications: %s", listError);
+                logWarning("Could not fetch notifications: %s", listError);
                 break;
             }
 
@@ -2616,7 +2616,7 @@ private:
             if (result.success)
                 logInfo("Notification %s: %s", result.action, result.notificationId);
             else
-                logWarn("Notification %s for %s failed: %s",
+                logWarning("Notification %s for %s failed: %s",
                     result.action, result.notificationId, result.error);
             break;
 
@@ -2767,7 +2767,7 @@ private:
             if (result.success)
                 logInfo("Self-invite sent for %s", result.location);
             else
-                logWarn("Self-invite for %s failed: %s", result.location, result.error);
+                logWarning("Self-invite for %s failed: %s", result.location, result.error);
             break;
 
         case "set_status_result":
@@ -2793,7 +2793,7 @@ private:
             if (statusOK)
                 logInfo("Status updated");
             else
-                logWarn("Status update failed: %s", statusError);
+                logWarning("Status update failed: %s", statusError);
             break;
 
         case "set_profile_result":
@@ -2824,7 +2824,7 @@ private:
             if (profileOK)
                 logInfo("Profile updated");
             else
-                logWarn("Profile update failed: %s", profileError);
+                logWarning("Profile update failed: %s", profileError);
             break;
 
         case "set_note_result":
@@ -2846,7 +2846,7 @@ private:
             if (noteOK)
                 logInfo("Note saved");
             else
-                logWarn("Note edit failed: %s", noteError);
+                logWarning("Note edit failed: %s", noteError);
             break;
 
         case "user_note":
@@ -2892,7 +2892,7 @@ private:
                 pendingAuth = AuthPrompt.init;
             notifyChange();
 
-            logWarn("vrcd-server's sign-in prompt timed out; it is asking again");
+            logWarning("vrcd-server's sign-in prompt timed out; it is asking again");
             break;
 
         case "status":
@@ -2947,7 +2947,7 @@ private:
 
         case "error":
             string refusal = jsonString(message, "message");
-            logWarn("Server error: %s", refusal);
+            logWarning("Server error: %s", refusal);
             // An older server does not say which request failed. Only a status
             // change can be guessed at, since one is pending at a time.
             synchronized (stateMutex)
@@ -3006,7 +3006,7 @@ private:
                 lastStatus.answered = ++answerCount;
                 break;
             }
-            logWarn("Request failed (%s %s): %s", request.kind, request.target, error);
+            logWarning("Request failed (%s %s): %s", request.kind, request.target, error);
         }
         notifyChange();
     }
@@ -3128,7 +3128,7 @@ private:
         notifyChange();
 
         if (error.length > 0)
-            logWarn("Could not fetch moderations: %s", error);
+            logWarning("Could not fetch moderations: %s", error);
         else
             logInfo("Moderations: %d muted, %d blocked", muted.length, blocked.length);
     }
@@ -3158,7 +3158,7 @@ private:
         notifyChange();
 
         if (error.length > 0)
-            logWarn("Promotion rules refused: %s", error);
+            logWarning("Promotion rules refused: %s", error);
         else
             logInfo("Promotion rules: %d", rules.length);
     }
@@ -3189,7 +3189,7 @@ private:
         if (result.success)
             logInfo("Moderation %s done: %s", action, result.userId);
         else
-            logWarn("Moderation %s for %s failed: %s", action, result.userId,
+            logWarning("Moderation %s for %s failed: %s", action, result.userId,
                 result.error);
     }
 
@@ -3207,7 +3207,7 @@ private:
         ptrdiff_t index = contentSectionIndex(section);
         if (index < 0)
         {
-            logWarn("Listing reply for an unknown section: %s", section);
+            logWarning("Listing reply for an unknown section: %s", section);
             return;
         }
 
@@ -3251,7 +3251,7 @@ private:
         notifyChange();
 
         if (error.length > 0)
-            logWarn("Could not fetch %s: %s", section, error);
+            logWarning("Could not fetch %s: %s", section, error);
         else
             logInfo("%s: %d entries", section, entries.length);
     }
@@ -3286,7 +3286,7 @@ private:
         notifyChange();
 
         if (error.length > 0)
-            logWarn("Could not fetch exclusive %s: %s", section, error);
+            logWarning("Could not fetch exclusive %s: %s", section, error);
         else
             logInfo("Exclusive %s: %d entries", section, entries.length);
     }
@@ -3319,7 +3319,7 @@ private:
         string what = id.length > 0 ? id : "(none)";
         if (result.success == false)
         {
-            logWarn("Content %s for %s failed: %s", action, what, result.error);
+            logWarning("Content %s for %s failed: %s", action, what, result.error);
             return;
         }
 
@@ -3396,14 +3396,14 @@ private:
         {
             string error = jsonString(message, "error");
             profiles.storeFailure(userId, error.length > 0 ? error : "Profile unavailable");
-            logDebugging("Profile for %s failed: %s", userId, error);
+            logDebug("Profile for %s failed: %s", userId, error);
             return;
         }
 
         // Stored as it arrived: the page is the only thing that reads it, and
         // re-parsing on the way out would only be to build the same bytes.
         profiles.store(userId, user.toString());
-        logDebugging("Profile for %s cached", userId);
+        logDebug("Profile for %s cached", userId);
     }
 
     /// Fold a `groups` message in: a reply, a broadcast, or a failed refresh.
@@ -3431,7 +3431,7 @@ private:
         notifyChange();
 
         if (error.length > 0)
-            logWarn("Could not fetch groups: %s", error);
+            logWarning("Could not fetch groups: %s", error);
         else
             logInfo("Groups: %d", list.array.length);
     }
@@ -3452,7 +3452,7 @@ private:
         {
             string error = jsonString(message, "error");
             worldPanes.storeFailure(worldId, error.length > 0 ? error : "World unavailable");
-            logDebugging("World %s failed: %s", worldId, error);
+            logDebug("World %s failed: %s", worldId, error);
             return;
         }
 
@@ -3475,7 +3475,7 @@ private:
         {
             string error = jsonString(message, "error");
             histories.storeFailure(userId, error.length > 0 ? error : "History unavailable");
-            logDebugging("History for %s failed: %s", userId, error);
+            logDebug("History for %s failed: %s", userId, error);
             return;
         }
 
@@ -3498,7 +3498,7 @@ private:
         {
             string error = jsonString(message, "error");
             groupPanes.storeFailure(groupId, error.length > 0 ? error : "Group unavailable");
-            logDebugging("Group %s failed: %s", groupId, error);
+            logDebug("Group %s failed: %s", groupId, error);
             return;
         }
 
@@ -3523,7 +3523,7 @@ private:
             string error = jsonString(message, "error");
             groupAnnouncements.storeFailure(groupId,
                 error.length > 0 ? error : "Announcement unavailable");
-            logDebugging("Announcement for %s failed: %s", groupId, error);
+            logDebug("Announcement for %s failed: %s", groupId, error);
             return;
         }
 
@@ -3558,7 +3558,7 @@ private:
         if (result.success)
             logInfo("Group %s done: %s", result.action, result.groupId);
         else
-            logWarn("Group %s for %s failed: %s", result.action, result.groupId,
+            logWarning("Group %s for %s failed: %s", result.action, result.groupId,
                 result.error);
     }
 
@@ -3584,7 +3584,7 @@ private:
         {
             string error = jsonString(message, "error");
             groupAdminPages.storeFailure(key, error.length > 0 ? error : "List unavailable");
-            logDebugging("Group list %s failed: %s", key, error);
+            logDebug("Group list %s failed: %s", key, error);
             return;
         }
 
@@ -3629,7 +3629,7 @@ private:
             logInfo("Group admin %s done: %s in %s", result.action, result.userId,
                 result.groupId);
         else
-            logWarn("Group admin %s for %s failed: %s", result.action, result.groupId,
+            logWarning("Group admin %s for %s failed: %s", result.action, result.groupId,
                 result.error);
     }
 
@@ -3652,7 +3652,7 @@ private:
             string error = jsonString(message, "error");
             images.storeFailure(cacheKey,
                 error.length > 0 ? error : "Badge image unavailable");
-            logDebugging("Badge image %s failed: %s", url, error);
+            logDebug("Badge image %s failed: %s", url, error);
             return;
         }
 
@@ -3662,7 +3662,7 @@ private:
         catch (Exception ex)
         {
             images.storeFailure(cacheKey, "Malformed image data");
-            logWarn("Badge image %s came back malformed: %s", url, ex.msg);
+            logWarning("Badge image %s came back malformed: %s", url, ex.msg);
             return;
         }
 
@@ -3694,7 +3694,7 @@ private:
         {
             string error = jsonString(message, "error");
             images.storeFailure(cacheKey, error.length > 0 ? error : "Image unavailable");
-            logDebugging("Image %s failed: %s", cacheKey, error);
+            logDebug("Image %s failed: %s", cacheKey, error);
             return;
         }
 
@@ -3704,7 +3704,7 @@ private:
         catch (Exception ex)
         {
             images.storeFailure(cacheKey, "Malformed image data");
-            logWarn("Image %s came back malformed: %s", cacheKey, ex.msg);
+            logWarning("Image %s came back malformed: %s", cacheKey, ex.msg);
             return;
         }
 

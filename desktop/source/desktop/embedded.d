@@ -200,14 +200,14 @@ class EmbeddedServer
             Thread.sleep(dur!"msecs"(50));
         }
 
-        logWarn("Embedded server did not exit within %s, killing it", GRACE);
+        logWarning("Embedded server did not exit within %s, killing it", GRACE);
         try
         {
             kill(pid);
             wait(pid);
         }
         catch (Exception e)
-            logWarn("Embedded server: kill failed: %s", e.msg);
+            logWarning("Embedded server: kill failed: %s", e.msg);
         pid = null;
     }
 
@@ -233,7 +233,7 @@ class EmbeddedServer
         catch (Exception e)
         {
             if (atomicLoad(stopping) == false)
-                logWarn("Embedded server: log reader stopped: %s", e.msg);
+                logWarning("Embedded server: log reader stopped: %s", e.msg);
         }
     }
 }

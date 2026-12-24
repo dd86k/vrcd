@@ -447,7 +447,7 @@ class FriendsTracker
                     noteSelfLocation(event.content);
                 if (before != after)
                     pendingSelfChange = true;
-                logDebugging("processEvent: type=%s self-update selfChanged=%s",
+                logDebug("processEvent: type=%s self-update selfChanged=%s",
                     event.typeRaw, pendingSelfChange);
                 // A move is kept, since time spent with a friend is read off
                 // it. Leaving for "traveling" is half of one, the arrival is
@@ -468,7 +468,7 @@ class FriendsTracker
             EventChange changes;
             changes.snapshot = before != after;
             changes.loggable = uncovered(before, made) != uncovered(after, made);
-            logDebugging("processEvent: type=%s snapshot=%s loggable=%s friends=%d",
+            logDebug("processEvent: type=%s snapshot=%s loggable=%s friends=%d",
                 event.typeRaw, changes.snapshot, changes.loggable, friends.length);
             return changes;
         }

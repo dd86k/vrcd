@@ -267,7 +267,7 @@ void dispatchNotification(string eventType, string user, string detail, Settings
     }
     lastNotifyTime = now;
 
-    logDebugging("dispatchNotification: event=%s title=\"%s\" xs=%s ovrt=%s desktop=%s",
+    logDebug("dispatchNotification: event=%s title=\"%s\" xs=%s ovrt=%s desktop=%s",
         eventType, title, settings.notifyXSOverlay,
         settings.notifyOVRToolkit, settings.notifyDesktop);
 

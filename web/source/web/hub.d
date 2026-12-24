@@ -152,7 +152,7 @@ class Hub
             }
             catch (Exception ex)
             {
-                logDebugging("WebSocket send failed: %s", ex.msg);
+                logDebug("WebSocket send failed: %s", ex.msg);
                 return;
             }
         }

@@ -256,7 +256,7 @@ DiskImage readFromServerCache(string dir, string fileId, long fileVersion, int s
     }
     catch (Exception ex)
     {
-        logDebugging("Image cache read failed for %s: %s", path, ex.msg);
+        logDebug("Image cache read failed for %s: %s", path, ex.msg);
         return DiskImage.init;
     }
 }
@@ -278,7 +278,7 @@ string findServerImageCache(string given)
             return path;
         }
 
-        logWarn("No image cache at %s; images will come over the link", path);
+        logWarning("No image cache at %s; images will come over the link", path);
         return null;
     }
 

@@ -125,7 +125,7 @@ class DropaPortal
         // user-location events with the same world.
         if (worldId == lastReportedWorldId && pending.length == 0)
         {
-            logDebugging("DropaPortal: dedup visit %s (same as last reported)", worldId);
+            logDebug("DropaPortal: dedup visit %s (same as last reported)", worldId);
             return;
         }
 
@@ -158,7 +158,7 @@ class DropaPortal
         HTTPClient client = new HTTPClient();
         client.setBaseUrl(BASE_URL);
         client.addHeader("Content-Type", "application/json");
-        client.addHeader("User-Agent", USER_AGENT);
+        client.setUserAgent(USER_AGENT);
 
         while (running)
         {
@@ -295,7 +295,7 @@ class DropaPortal
             try poll = client.post("/companion/auth/poll", pollBody);
             catch (Exception e)
             {
-                logWarn("DropaPortal: auth/poll network error: %s", e.msg);
+                logWarning("DropaPortal: auth/poll network error: %s", e.msg);
                 continue; // keep polling until deadline
             }
 
@@ -340,7 +340,7 @@ class DropaPortal
                 if (errCode == "authorization_pending")
                     continue;
 
-                logWarn("DropaPortal: auth/poll terminal: %s", errCode);
+                logWarning("DropaPortal: auth/poll terminal: %s", errCode);
                 string detail =
                     errCode == "access_denied" ? "Pairing denied by user" :
                     errCode == "expired_token" ? "Pairing code expired"  :
@@ -368,7 +368,7 @@ class DropaPortal
         try resp = client.post("/companion/token-check", payload.toString());
         catch (Exception e)
         {
-            logWarn("DropaPortal: token-check network error: %s", e.msg);
+            logWarning("DropaPortal: token-check network error: %s", e.msg);
             // Network errors are transient; keep the token and try later.
             sleepInterruptible(60);
             return false;
@@ -406,7 +406,7 @@ class DropaPortal
 
         if (resp.code == 401)
         {
-            logWarn("DropaPortal: token revoked or invalid");
+            logWarning("DropaPortal: token revoked or invalid");
             clearTokenAndNotify("Token revoked, re-pairing required");
             return false;
         }
@@ -490,7 +490,7 @@ class DropaPortal
         try resp = client.post("/companion/visits", payload.toString());
         catch (Exception e)
         {
-            logWarn("DropaPortal: visit POST network error: %s", e.msg);
+            logWarning("DropaPortal: visit POST network error: %s", e.msg);
             return VisitOutcome.retry;
         }
 
@@ -502,7 +502,7 @@ class DropaPortal
 
         if (resp.code == 401)
         {
-            logWarn("DropaPortal: visit 401, token revoked");
+            logWarning("DropaPortal: visit 401, token revoked");
             return VisitOutcome.tokenRevoked;
         }
 
@@ -611,7 +611,7 @@ class DropaPortal
         }
         catch (Exception e)
         {
-            logWarn("DropaPortal: failed to load pending visits: %s", e.msg);
+            logWarning("DropaPortal: failed to load pending visits: %s", e.msg);
         }
         if (result.length > 0)
             logInfo("DropaPortal: loaded %d pending visit(s) from disk", result.length);

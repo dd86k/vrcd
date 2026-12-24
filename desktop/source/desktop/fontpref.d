@@ -105,7 +105,7 @@ final class FontPref
             logTrace("fonts: %s (%d), bold %s", s.fontPath, s.fontFace, strong.path);
         }
         catch (Exception ex)
-            logWarn("fonts: %s: %s", s.fontPath, ex.msg);
+            logWarning("fonts: %s: %s", s.fontPath, ex.msg);
     }
 }
 

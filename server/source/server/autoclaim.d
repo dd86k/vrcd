@@ -96,7 +96,7 @@ class AutoClaimer
 
             try sweep();
             catch (Exception e)
-                logWarn("Auto-claim: sweep failed: %s", e.msg);
+                logWarning("Auto-claim: sweep failed: %s", e.msg);
         }
     }
 
@@ -140,7 +140,7 @@ class AutoClaimer
                 continue;
             }
 
-            logWarn("Auto-claim: claiming %s (%s) failed, will not retry: %s",
+            logWarning("Auto-claim: claiming %s (%s) failed, will not retry: %s",
                 bundle.name, bundle.id, error);
             failed[bundle.id] = true;
             saveFailed();
@@ -227,7 +227,7 @@ bool[string] parseFailed(string text)
                 set[v.str] = true;
     }
     catch (Exception e)
-        logWarn("Auto-claim: unreadable %s, ignored: %s", FAILED_KEY, e.msg);
+        logWarning("Auto-claim: unreadable %s, ignored: %s", FAILED_KEY, e.msg);
     return set;
 }
 

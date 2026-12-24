@@ -166,7 +166,7 @@ class ServerConnection
         if (embeddedStream)
             return connectEmbedded();
 
-        logDebugging("connect: attempting %s:%d (secretLen=%d tls=%s)", host, port, secret.length, useTls);
+        logDebug("connect: attempting %s:%d (secretLen=%d tls=%s)", host, port, secret.length, useTls);
         TcpSocket tcpSock = new TcpSocket();
         try
         {
@@ -205,7 +205,7 @@ class ServerConnection
         else
         {
             if (useTls)
-                logWarn("TLS requested but not available, connecting without TLS");
+                logWarning("TLS requested but not available, connecting without TLS");
             stream = new PlainStream(tcpSock);
         }
 
@@ -280,7 +280,7 @@ class ServerConnection
     /// server on another answers `events_reset` instead of replaying.
     void catchUp(long sinceId, long epoch, int limit = CATCH_UP_LIMIT)
     {
-        logDebugging("catchUp: sinceId=%d epoch=%d limit=%d", sinceId, epoch, limit);
+        logDebug("catchUp: sinceId=%d epoch=%d limit=%d", sinceId, epoch, limit);
         JSONValue msg = JSONValue([
             "type": JSONValue("catch_up"),
             "since_id": JSONValue(sinceId),
@@ -296,7 +296,7 @@ class ServerConnection
     /// `older_fetched` terminator.
     void fetchOlder(long beforeId, int limit = 100)
     {
-        logDebugging("fetchOlder: beforeId=%d limit=%d", beforeId, limit);
+        logDebug("fetchOlder: beforeId=%d limit=%d", beforeId, limit);
         sendMessage(JSONValue([
             "type": JSONValue("fetch_older"),
             "before_id": JSONValue(beforeId),
@@ -307,7 +307,7 @@ class ServerConnection
     /// Request the current friends state from the server.
     void requestFriends()
     {
-        logDebugging("requestFriends");
+        logDebug("requestFriends");
         sendMessage(JSONValue([
             "type": JSONValue("get_friends"),
         ]));
@@ -319,7 +319,7 @@ class ServerConnection
     /// Requires PROTOCOL_REFRESH.
     void refreshFriends()
     {
-        logDebugging("refreshFriends");
+        logDebug("refreshFriends");
         sendMessage(JSONValue([
             "type": JSONValue("refresh_friends"),
         ]));
@@ -331,7 +331,7 @@ class ServerConnection
     /// PROTOCOL_PROFILES.
     void requestUser(string userId)
     {
-        logDebugging("requestUser: %s", userId);
+        logDebug("requestUser: %s", userId);
         sendMessage(JSONValue([
             "type": JSONValue("get_user"),
             "user_id": JSONValue(userId),
@@ -342,7 +342,7 @@ class ServerConnection
     /// `moderations`. Requires PROTOCOL_MODERATION.
     void requestModerations()
     {
-        logDebugging("requestModerations");
+        logDebug("requestModerations");
         sendMessage(JSONValue([
             "type": JSONValue("get_moderations"),
         ]));
@@ -352,7 +352,7 @@ class ServerConnection
     /// re-broadcasts it on change. Requires PROTOCOL_GROUPS.
     void requestGroups()
     {
-        logDebugging("requestGroups");
+        logDebug("requestGroups");
         sendMessage(JSONValue([
             "type": JSONValue("get_groups"),
         ]));
@@ -362,7 +362,7 @@ class ServerConnection
     /// PROTOCOL_GROUPS.
     void requestGroup(string groupId)
     {
-        logDebugging("requestGroup: %s", groupId);
+        logDebug("requestGroup: %s", groupId);
         sendMessage(JSONValue([
             "type": JSONValue("get_group"),
             "group_id": JSONValue(groupId),
@@ -373,7 +373,7 @@ class ServerConnection
     /// `user_history`. Requires PROTOCOL_HISTORY.
     void requestUserHistory(string userId)
     {
-        logDebugging("requestUserHistory: %s", userId);
+        logDebug("requestUserHistory: %s", userId);
         sendMessage(JSONValue([
             "type": JSONValue("get_user_history"),
             "user_id": JSONValue(userId),
@@ -384,7 +384,7 @@ class ServerConnection
     /// `group_announcement`. Requires PROTOCOL_ANNOUNCEMENTS.
     void requestGroupAnnouncement(string groupId)
     {
-        logDebugging("requestGroupAnnouncement: %s", groupId);
+        logDebug("requestGroupAnnouncement: %s", groupId);
         sendMessage(JSONValue([
             "type": JSONValue("get_group_announcement"),
             "group_id": JSONValue(groupId),
@@ -395,7 +395,7 @@ class ServerConnection
     /// `group_action_result` and, on success, broadcasts `groups`.
     void sendGroupAction(string groupId, string action, string value)
     {
-        logDebugging("sendGroupAction: group=%s action=%s", groupId, action);
+        logDebug("sendGroupAction: group=%s action=%s", groupId, action);
         JSONValue msg = JSONValue([
             "type": JSONValue("group_action"),
             "group_id": JSONValue(groupId),
@@ -411,7 +411,7 @@ class ServerConnection
     /// PROTOCOL_GROUP_ADMIN.
     void requestGroupAdmin(string groupId, string list, long offset, string query)
     {
-        logDebugging("requestGroupAdmin: group=%s list=%s offset=%d", groupId, list, offset);
+        logDebug("requestGroupAdmin: group=%s list=%s offset=%d", groupId, list, offset);
         JSONValue msg = JSONValue([
             "type": JSONValue("get_group_admin"),
             "group_id": JSONValue(groupId),
@@ -427,7 +427,7 @@ class ServerConnection
     /// the role actions. Server replies with `group_admin_result`.
     void sendGroupAdmin(string groupId, string action, string userId, string roleId)
     {
-        logDebugging("sendGroupAdmin: group=%s action=%s user=%s", groupId, action, userId);
+        logDebug("sendGroupAdmin: group=%s action=%s user=%s", groupId, action, userId);
         JSONValue msg = JSONValue([
             "type": JSONValue("group_admin"),
             "group_id": JSONValue(groupId),
@@ -448,7 +448,7 @@ class ServerConnection
     /// find one if it happened to fall inside the replayed range.
     void requestNotifications()
     {
-        logDebugging("requestNotifications");
+        logDebug("requestNotifications");
         sendMessage(JSONValue([
             "type": JSONValue("get_notifications"),
         ]));
@@ -458,7 +458,7 @@ class ServerConnection
     /// Requires PROTOCOL_PROMOTIONS.
     void requestPromotions()
     {
-        logDebugging("requestPromotions");
+        logDebug("requestPromotions");
         sendMessage(JSONValue([
             "type": JSONValue("get_promotions"),
         ]));
@@ -468,7 +468,7 @@ class ServerConnection
     /// replies with `set_profile_result`. Requires PROTOCOL_PROFILE_EDIT.
     void sendSetProfile(JSONValue edit)
     {
-        logDebugging("sendSetProfile: %s", edit.object.keys);
+        logDebug("sendSetProfile: %s", edit.object.keys);
         edit["type"] = JSONValue("set_profile");
         sendMessage(edit);
     }
@@ -477,7 +477,7 @@ class ServerConnection
     /// `user_note` on success. Requires PROTOCOL_NOTES.
     void sendSetNote(string userId, string note)
     {
-        logDebugging("sendSetNote: %s", userId);
+        logDebug("sendSetNote: %s", userId);
         sendMessage(JSONValue([
             "type": JSONValue("set_note"),
             "user_id": JSONValue(userId),
@@ -491,7 +491,7 @@ class ServerConnection
     /// (PROTOCOL_PROMOTION_IDS). Requires PROTOCOL_PROMOTIONS.
     void sendSetPromotions(JSONValue rules, string requestId)
     {
-        logDebugging("sendSetPromotions: %d rule(s), %s", rules.array.length, requestId);
+        logDebug("sendSetPromotions: %d rule(s), %s", rules.array.length, requestId);
         sendMessage(JSONValue([
             "type": JSONValue("set_promotions"),
             "rules": rules,
@@ -504,7 +504,7 @@ class ServerConnection
     /// and follows up with a fresh `moderations` snapshot.
     void sendModerateUser(string userId, string action)
     {
-        logDebugging("sendModerateUser: user=%s action=%s", userId, action);
+        logDebug("sendModerateUser: user=%s action=%s", userId, action);
         sendMessage(JSONValue([
             "type": JSONValue("moderate_user"),
             "user_id": JSONValue(userId),
@@ -516,7 +516,7 @@ class ServerConnection
     /// up with a fresh `friends` snapshot.
     void sendUnfriend(string userId)
     {
-        logDebugging("sendUnfriend: user=%s", userId);
+        logDebug("sendUnfriend: user=%s", userId);
         sendMessage(JSONValue([
             "type": JSONValue("unfriend"),
             "user_id": JSONValue(userId),
@@ -527,7 +527,7 @@ class ServerConnection
     /// Server replies with `friend_request_result`.
     void sendFriendRequest(string userId, bool cancel)
     {
-        logDebugging("sendFriendRequest: user=%s cancel=%s", userId, cancel);
+        logDebug("sendFriendRequest: user=%s cancel=%s", userId, cancel);
         sendMessage(JSONValue([
             "type": JSONValue("friend_request"),
             "user_id": JSONValue(userId),
@@ -541,7 +541,7 @@ class ServerConnection
     /// notification's own buttons was pressed; the boop fields likewise.
     void sendNotificationAction(ref NotificationAction act)
     {
-        logDebugging("sendNotificationAction: id=%s action=%s v%d response=%s",
+        logDebug("sendNotificationAction: id=%s action=%s v%d response=%s",
             act.notificationId, act.action, act.apiVersion, act.responseType);
         sendMessage(JSONValue([
             "type": JSONValue("notification_action"),
@@ -563,7 +563,7 @@ class ServerConnection
     /// `join_instance_result`.
     void sendJoinInstance(string location, string requestId)
     {
-        logDebugging("sendJoinInstance: location=%s", location);
+        logDebug("sendJoinInstance: location=%s", location);
         sendMessage(JSONValue([
             "type": JSONValue("join_instance"),
             "location": JSONValue(location),
@@ -577,7 +577,7 @@ class ServerConnection
     void sendSetStatus(bool setStatus, string status,
         bool setDescription, string description, string requestId)
     {
-        logDebugging("sendSetStatus: status=%s desc=%s",
+        logDebug("sendSetStatus: status=%s desc=%s",
             setStatus ? status : "(unchanged)",
             setDescription ? description : "(unchanged)");
         JSONValue msg = JSONValue([
@@ -594,7 +594,7 @@ class ServerConnection
     /// Request server statistics.
     void requestStats()
     {
-        logDebugging("requestStats");
+        logDebug("requestStats");
         sendMessage(JSONValue([
             "type": JSONValue("get_stats"),
         ]));
@@ -610,7 +610,7 @@ class ServerConnection
     /// responds with `dap_pair_request` carrying the user code & URL.
     void sendDapPairStart(string requestId)
     {
-        logDebugging("sendDapPairStart");
+        logDebug("sendDapPairStart");
         sendMessage(JSONValue([
             "type": JSONValue("dap_pair_start"),
             "request_id": JSONValue(requestId),
@@ -620,7 +620,7 @@ class ServerConnection
     /// Cancel an in-progress Drop-a-Portal pairing flow.
     void sendDapPairCancel()
     {
-        logDebugging("sendDapPairCancel");
+        logDebug("sendDapPairCancel");
         sendMessage(JSONValue([
             "type": JSONValue("dap_pair_cancel"),
         ]));
@@ -630,7 +630,7 @@ class ServerConnection
     /// Server replies with `files`.
     void requestFiles(string tag, long n, long offset)
     {
-        logDebugging("requestFiles: tag=%s n=%d offset=%d", tag, n, offset);
+        logDebug("requestFiles: tag=%s n=%d offset=%d", tag, n, offset);
         sendMessage(JSONValue([
             "type": JSONValue("get_files"),
             "tag": JSONValue(tag),
@@ -642,7 +642,7 @@ class ServerConnection
     /// Request the user's prints. Server replies with `prints`.
     void requestPrints()
     {
-        logDebugging("requestPrints");
+        logDebug("requestPrints");
         sendMessage(JSONValue([
             "type": JSONValue("get_prints"),
         ]));
@@ -659,7 +659,7 @@ class ServerConnection
     void requestInventory(string types = null, string notFlags = null,
         bool archived = false)
     {
-        logDebugging("requestInventory: types=%s notFlags=%s archived=%s",
+        logDebug("requestInventory: types=%s notFlags=%s archived=%s",
             types, notFlags, archived);
         JSONValue msg = JSONValue([
             "type": JSONValue("get_inventory"),
@@ -677,7 +677,7 @@ class ServerConnection
     /// (base64 payload).
     void requestImage(string fileId, long fileVersion, int size)
     {
-        logDebugging("requestImage: %s v%d size=%d", fileId, fileVersion, size);
+        logDebug("requestImage: %s v%d size=%d", fileId, fileVersion, size);
         sendMessage(JSONValue([
             "type": JSONValue("get_image"),
             "file_id": JSONValue(fileId),
@@ -690,7 +690,7 @@ class ServerConnection
     /// `delete_file_result`.
     void sendDeleteFile(string fileId)
     {
-        logDebugging("sendDeleteFile: %s", fileId);
+        logDebug("sendDeleteFile: %s", fileId);
         sendMessage(JSONValue([
             "type": JSONValue("delete_file"),
             "file_id": JSONValue(fileId),
@@ -700,7 +700,7 @@ class ServerConnection
     /// Delete a print. Server replies with `delete_print_result`.
     void sendDeletePrint(string printId)
     {
-        logDebugging("sendDeletePrint: %s", printId);
+        logDebug("sendDeletePrint: %s", printId);
         sendMessage(JSONValue([
             "type": JSONValue("delete_print"),
             "print_id": JSONValue(printId),
@@ -711,7 +711,7 @@ class ServerConnection
     /// VRC+. Server replies with `set_user_icon_result`.
     void sendSetUserIcon(string fileId)
     {
-        logDebugging("sendSetUserIcon: %s", fileId.length ? fileId : "(clear)");
+        logDebug("sendSetUserIcon: %s", fileId.length ? fileId : "(clear)");
         sendMessage(JSONValue([
             "type": JSONValue("set_user_icon"),
             "file_id": JSONValue(fileId),
@@ -722,7 +722,7 @@ class ServerConnection
     /// equip and unequip. Server replies with `inventory_action_result`.
     void sendInventoryAction(string action, string inventoryId, string slot)
     {
-        logDebugging("sendInventoryAction: %s %s slot=%s", action, inventoryId, slot);
+        logDebug("sendInventoryAction: %s %s slot=%s", action, inventoryId, slot);
         JSONValue msg = JSONValue([
             "type": JSONValue("inventory_action"),
             "action": JSONValue(action),
@@ -737,7 +737,7 @@ class ServerConnection
     /// Server replies with `upload_image_result`.
     void sendUploadImage(string tag, string dataBase64)
     {
-        logDebugging("sendUploadImage: tag=%s bytes=%d", tag, dataBase64.length);
+        logDebug("sendUploadImage: tag=%s bytes=%d", tag, dataBase64.length);
         sendMessage(JSONValue([
             "type": JSONValue("upload_image"),
             "tag": JSONValue(tag),
@@ -748,7 +748,7 @@ class ServerConnection
     /// Upload a print. Server replies with `upload_print_result`.
     void sendUploadPrint(string dataBase64, string note, string worldId, string worldName)
     {
-        logDebugging("sendUploadPrint: bytes=%d note=%s", dataBase64.length, note);
+        logDebug("sendUploadPrint: bytes=%d note=%s", dataBase64.length, note);
         JSONValue msg = JSONValue([
             "type": JSONValue("upload_print"),
             "data_base64": JSONValue(dataBase64),
@@ -1113,11 +1113,11 @@ private:
                         string err;
                         if (const(JSONValue)* v = "error" in msg)
                             err = v.str;
-                        logWarn("Status update failed: %s", err);
+                        logWarning("Status update failed: %s", err);
                     }
                     break;
                 default:
-                    logWarn("Unknown message type: %s", msgType);
+                    logWarning("Unknown message type: %s", msgType);
                     break;
             }
         }

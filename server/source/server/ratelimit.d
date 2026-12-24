@@ -24,10 +24,10 @@ class RateLimitTracker
     void update(HTTPResponse resp)
     {
         // Parse rate-limit headers.
-        string* remaining = "X-RateLimit-Remaining" in resp.headers;
-        string* reset     = "X-RateLimit-Reset" in resp.headers;
-        string* limit     = "X-RateLimit-Limit" in resp.headers;
-        string* retryStr  = "Retry-After" in resp.headers;
+        const(string)* remaining = "X-RateLimit-Remaining" in resp.headers;
+        const(string)* reset     = "X-RateLimit-Reset" in resp.headers;
+        const(string)* limit     = "X-RateLimit-Limit" in resp.headers;
+        const(string)* retryStr  = "Retry-After" in resp.headers;
 
         if (limit)
         {
@@ -65,13 +65,13 @@ class RateLimitTracker
             blockedUntil = now + retryAfter;
             rateLimitRemaining = 0;
 
-            logWarn("Rate limited by VRChat API! Retry after %d seconds (until %d)", retryAfter, blockedUntil);
+            logWarning("Rate limited by VRChat API! Retry after %d seconds (until %d)", retryAfter, blockedUntil);
         }
 
         // Log when approaching the limit.
         if (rateLimitRemaining >= 0 && rateLimitMax > 0 && rateLimitRemaining <= rateLimitMax / 5)
         {
-            logWarn("VRChat API rate limit low: %d/%d remaining (resets at %d)",
+            logWarning("VRChat API rate limit low: %d/%d remaining (resets at %d)",
                 rateLimitRemaining, rateLimitMax, rateLimitReset);
         }
     }
@@ -84,7 +84,7 @@ class RateLimitTracker
             return false;
 
         long waitSecs = blockedUntil - now;
-        logWarn("Rate limited, waiting %d seconds before next API call...", waitSecs);
+        logWarning("Rate limited, waiting %d seconds before next API call...", waitSecs);
 
         // Sleep in 1-second increments so we stay responsive.
         while (blockedUntil > Clock.currTime.toUnixTime())

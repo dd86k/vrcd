@@ -246,11 +246,11 @@ Settings loadSettings()
 
     if (exists(path) == false)
     {
-        logDebugging("loadSettings: no settings file at %s, defaulting to an embedded server", path);
+        logDebug("loadSettings: no settings file at %s, defaulting to an embedded server", path);
         return defaultSettings();
     }
 
-    logDebugging("loadSettings: reading %s", path);
+    logDebug("loadSettings: reading %s", path);
     try
     {
         string text = readText(path);
@@ -371,7 +371,7 @@ Settings loadSettings()
     }
 
     // Log important entries
-    logDebugging("loadSettings: %d profile(s), active=%d embedded=%s host=%s port=%d last_event_id=%d",
+    logDebug("loadSettings: %d profile(s), active=%d embedded=%s host=%s port=%d last_event_id=%d",
         s.profiles.length, s.activeProfile, s.active().embeddedServer,
         s.active().host, s.active().port, s.active().lastEventId);
     return s;

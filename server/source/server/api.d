@@ -455,14 +455,14 @@ class APIServer
         if (firstReseed == false && since < RESEED_DEBOUNCE)
         {
             retryAfter = (RESEED_DEBOUNCE - since).total!"seconds" + 1;
-            logDebugging("requestReseed: ignored (debounced, last=%d ms ago)",
+            logDebug("requestReseed: ignored (debounced, last=%d ms ago)",
                 since.total!"msecs");
             return false;
         }
 
         reseedRequested = true;
         reseedSignalCond.notifyAll();
-        logDebugging("requestReseed: signaled");
+        logDebug("requestReseed: signaled");
         return true;
     }
 
@@ -499,7 +499,7 @@ class APIServer
                 ++delivered;
             }
         }
-        logDebugging("broadcastFriendsSnapshot: clients=%d/%d",
+        logDebug("broadcastFriendsSnapshot: clients=%d/%d",
             delivered, clients.length);
     }
 
@@ -521,7 +521,7 @@ class APIServer
                 ++delivered;
             }
         }
-        logDebugging("broadcastModerationsSnapshot: clients=%d/%d",
+        logDebug("broadcastModerationsSnapshot: clients=%d/%d",
             delivered, clients.length);
     }
 
@@ -613,7 +613,7 @@ class APIServer
         try
         {
             HTTPResponse resp = httpClient.get("/groups/" ~ groupId ~ "?includeRoles=true");
-            logDebugging("fetchGroup: VRC GET /groups/%s -> HTTP %d", groupId, resp.code);
+            logDebug("fetchGroup: VRC GET /groups/%s -> HTTP %d", groupId, resp.code);
             if (rateLimiter)
             {
                 rateLimiter.update(resp);
@@ -654,7 +654,7 @@ class APIServer
                 ++delivered;
             }
         }
-        logDebugging("broadcastNotificationsSnapshot: clients=%d/%d",
+        logDebug("broadcastNotificationsSnapshot: clients=%d/%d",
             delivered, clients.length);
     }
 
@@ -783,7 +783,7 @@ class APIServer
         {
             HTTPResponse resp = httpClient.get(
                 "/auth/user/notifications?n=" ~ NOTIFICATION_FETCH_LIMIT.to!string());
-            logDebugging("seedNotifications: VRC GET /auth/user/notifications -> HTTP %d",
+            logDebug("seedNotifications: VRC GET /auth/user/notifications -> HTTP %d",
                 resp.code);
             if (rateLimiter)
             {
@@ -851,7 +851,7 @@ class APIServer
     {
         if (rateLimiter && rateLimiter.isBlocked())
         {
-            logWarn("Skipping v2 notifications: rate limited by VRChat");
+            logWarning("Skipping v2 notifications: rate limited by VRChat");
             return;
         }
 
@@ -859,7 +859,7 @@ class APIServer
         {
             HTTPResponse resp = httpClient.get(
                 "/notifications?n=" ~ NOTIFICATION_FETCH_LIMIT.to!string());
-            logDebugging("fetchNotificationsV2Locked: VRC GET /notifications -> HTTP %d",
+            logDebug("fetchNotificationsV2Locked: VRC GET /notifications -> HTTP %d",
                 resp.code);
             if (rateLimiter)
             {
@@ -868,14 +868,14 @@ class APIServer
             }
             if (resp.code < 200 || resp.code >= 300)
             {
-                logWarn("Could not fetch v2 notifications: HTTP %d", resp.code);
+                logWarning("Could not fetch v2 notifications: HTTP %d", resp.code);
                 return;
             }
 
             JSONValue json = parseJSON(resp.text);
             if (json.type != JSONType.array)
             {
-                logWarn("Unexpected v2 notifications response");
+                logWarning("Unexpected v2 notifications response");
                 return;
             }
 
@@ -909,7 +909,7 @@ class APIServer
         }
         catch (Exception e)
         {
-            logWarn("Could not fetch v2 notifications: %s", e.msg);
+            logWarning("Could not fetch v2 notifications: %s", e.msg);
         }
     }
 
@@ -972,12 +972,12 @@ class APIServer
                                 name = v.str;
                 }
                 else
-                    logWarn("Notification sender: GET /users/%s -> HTTP %d",
+                    logWarning("Notification sender: GET /users/%s -> HTTP %d",
                         info.senderUserId, resp.code);
             }
             catch (Exception e)
             {
-                logWarn("Notification sender: GET /users/%s failed: %s",
+                logWarning("Notification sender: GET /users/%s failed: %s",
                     info.senderUserId, e.msg);
             }
 
@@ -986,7 +986,7 @@ class APIServer
         }
 
         if (lookups > 0)
-            logDebugging("resolveSenderNamesLocked: %d lookup(s)", lookups);
+            logDebug("resolveSenderNamesLocked: %d lookup(s)", lookups);
     }
 
     /// Broadcast a single event line to all authenticated clients.
@@ -1009,7 +1009,7 @@ class APIServer
             }
         }
 
-        logDebugging("broadcast: id=%d type=%s clients=%d/%d",
+        logDebug("broadcast: id=%d type=%s clients=%d/%d",
             eventId, event.typeRaw, delivered, clients.length);
     }
 
@@ -1027,7 +1027,7 @@ class APIServer
         scope(exit) importMutex.unlock();
         if (activeImport is null || activeImport.owner !is owner)
             return;
-        logWarn("Import %s abandoned", activeImport.tag);
+        logWarning("Import %s abandoned", activeImport.tag);
         if (dropImport(activeImport) > 0)
             resetEvents();
     }
@@ -1332,7 +1332,7 @@ class APIServer
                 ++delivered;
             }
         }
-        logDebugging("broadcastStatus: vrchatConnected=%s clients=%d/%d",
+        logDebug("broadcastStatus: vrchatConnected=%s clients=%d/%d",
             vrchatConnected, delivered, clients.length);
     }
 
@@ -1395,7 +1395,7 @@ private:
                     stream = new TLSServerStream(clientSock, sslCtx);
                 catch (Exception e)
                 {
-                    logWarn("TLS handshake failed from %s: %s", remote, e.msg);
+                    logWarning("TLS handshake failed from %s: %s", remote, e.msg);
                     clientSock.close();
                     continue;
                 }
@@ -1409,7 +1409,7 @@ private:
             clients ~= handler;
             size_t total = clients.length;
             clientsMutex.unlock();
-            logDebugging("acceptLoop: new client %s; total=%d", remote, total);
+            logDebug("acceptLoop: new client %s; total=%d", remote, total);
 
             Thread t = new Thread(&handler.run);
             t.isDaemon = true;
@@ -1417,7 +1417,7 @@ private:
         }
 
         listener.close();
-        logDebugging("acceptLoop: listener closed");
+        logDebug("acceptLoop: listener closed");
     }
 
     void removeClient(ClientHandler handler)
@@ -1454,7 +1454,7 @@ private:
 
             if (reseedCallback is null)
             {
-                logWarn("Re-seed worker: no callback installed, skipping");
+                logWarning("Re-seed worker: no callback installed, skipping");
                 continue;
             }
 
@@ -1468,7 +1468,7 @@ private:
                 // that loses friend movement loses notification events too.
                 string notifError;
                 if (seedNotifications(notifError) == false)
-                    logWarn("Re-seed worker: notifications seed failed: %s",
+                    logWarning("Re-seed worker: notifications seed failed: %s",
                         notifError);
             }
             catch (Exception e)
@@ -1482,7 +1482,7 @@ private:
             reseedSignalMutex.unlock();
         }
 
-        logDebugging("reseedLoop: exited");
+        logDebug("reseedLoop: exited");
     }
 }
 
@@ -1588,7 +1588,7 @@ private class ClientHandler
                     // Errored or hit the send timeout part-way through a line.
                     // Half a JSON object is worse than no connection, so end
                     // it here and let the client reconnect and re-sync.
-                    logWarn("sendLine: stalled with %d of %d bytes left, dropping client",
+                    logWarning("sendLine: stalled with %d of %d bytes left, dropping client",
                         remaining.length, line.length);
                     stream.shutdown();
                     break;
@@ -1599,7 +1599,7 @@ private class ClientHandler
         }
         catch (Exception e)
         {
-            logDebugging("sendLine: send failed, client will be cleaned up: %s", e.msg);
+            logDebug("sendLine: send failed, client will be cleaned up: %s", e.msg);
             stream.shutdown();
         }
     }
@@ -1638,7 +1638,7 @@ private class ClientHandler
 
             if (buffer.length > MAX_LINE_LENGTH)
             {
-                logWarn("Client exceeded maximum line length, disconnecting");
+                logWarning("Client exceeded maximum line length, disconnecting");
                 break;
             }
 
@@ -1677,7 +1677,7 @@ private class ClientHandler
             // Keepalives arrive twice a minute per client and say nothing;
             // logging them buries everything else at debugging level.
             if (type != "pong" && type != "ping")
-                logDebugging("processMessage: type=%s authenticated=%s len=%d",
+                logDebug("processMessage: type=%s authenticated=%s len=%d",
                     type, authenticated, line.length);
 
             if (authenticated == false && type != "auth" && type != "pong")
@@ -1901,7 +1901,7 @@ private class ClientHandler
                 "message": JSONValue("Invalid token"),
             ]);
             reply(resp);
-            logWarn("Client auth failed");
+            logWarning("Client auth failed");
         }
     }
 
@@ -2004,7 +2004,7 @@ private class ClientHandler
             doneMsg["gap"] = JSONValue(gap);
         }
         reply(doneMsg);
-        logDebugging("handleCatchUp: sent %d events, firstId=%d lastId=%d gap=%s",
+        logDebug("handleCatchUp: sent %d events, firstId=%d lastId=%d gap=%s",
             rows.length, firstId, lastId, gap);
         logInfo("Client caught up to event #%d%s", lastId,
             gap ? " (older events skipped)" : "");
@@ -2069,7 +2069,7 @@ private class ClientHandler
             "count": JSONValue(sent),
         ]);
         reply(doneMsg);
-        logDebugging("handleFetchOlder: sent %d events, before=%d oldest=%d",
+        logDebug("handleFetchOlder: sent %d events, before=%d oldest=%d",
             sent, beforeId, oldestId);
     }
 
@@ -2127,7 +2127,7 @@ private class ClientHandler
                         // Respect rate limit, stop early if we get blocked.
                         if (server.rateLimiter && server.rateLimiter.isBlocked())
                         {
-                            logWarn("handleGetFriends: stopping refresh, rate limited");
+                            logWarning("handleGetFriends: stopping refresh, rate limited");
                             break;
                         }
                         server.instanceCache.resolveLocked(loc);
@@ -2172,7 +2172,7 @@ private class ClientHandler
         ]);
         reply(resp);
 
-        logDebugging("handleRefreshFriends: started=%s retry_after=%d",
+        logDebug("handleRefreshFriends: started=%s retry_after=%d",
             started, retryAfter);
 
         if (started == false)
@@ -2195,7 +2195,7 @@ private class ClientHandler
             world = server.worldCache.details(worldId);
         string worldName = world.found ? world.name : worldId;
 
-        logDebugging("handleGetWorld: worldId=%s resolved=%s", worldId, worldName);
+        logDebug("handleGetWorld: worldId=%s resolved=%s", worldId, worldName);
 
         JSONValue resp = JSONValue([
             "type": JSONValue("world"),
@@ -2292,7 +2292,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.get("/users/" ~ userId);
-            logDebugging("handleGetUser: VRC GET /users/%s -> HTTP %d",
+            logDebug("handleGetUser: VRC GET /users/%s -> HTTP %d",
                 userId, resp.code);
             if (server.rateLimiter)
             {
@@ -2386,7 +2386,7 @@ private class ClientHandler
         result["success"] = JSONValue(true);
         result["history"] = history;
         reply(result);
-        logDebugging("handleGetUserHistory: user=%s rows=%d mine=%d",
+        logDebug("handleGetUserHistory: user=%s rows=%d mine=%d",
             userId, theirs.length, mine.length);
     }
 
@@ -2563,7 +2563,7 @@ private class ClientHandler
                 return;
         }
 
-        logDebugging("handleNotificationAction: action=%s notifId=%s %s %s",
+        logDebug("handleNotificationAction: action=%s notifId=%s %s %s",
             action, notifId, method, path);
 
         // Call VRChat API (serialized via mutex).
@@ -2612,7 +2612,7 @@ private class ClientHandler
                 default:
                     resp = server.httpClient.putJSON(path);
             }
-            logDebugging("handleNotificationAction: VRC %s %s -> HTTP %d",
+            logDebug("handleNotificationAction: VRC %s %s -> HTTP %d",
                 method, path, resp.code);
             if (server.rateLimiter)
             {
@@ -2635,7 +2635,7 @@ private class ClientHandler
                 HTTPResponse hresp = hideMethod == "DELETE" ?
                     server.httpClient.del(hidePath) :
                     server.httpClient.putJSON(hidePath);
-                logDebugging("handleNotificationAction: VRC %s %s -> HTTP %d",
+                logDebug("handleNotificationAction: VRC %s %s -> HTTP %d",
                     hideMethod, hidePath, hresp.code);
                 if (server.rateLimiter)
                     server.rateLimiter.update(hresp);
@@ -2731,7 +2731,7 @@ private class ClientHandler
 
             HTTPResponse resp = server.httpClient.postJSON(
                 "/invite/myself/to/" ~ location, body_);
-            logDebugging("handleJoinInstance: POST /invite/myself/to/%s -> HTTP %d",
+            logDebug("handleJoinInstance: POST /invite/myself/to/%s -> HTTP %d",
                 location, resp.code);
             if (server.rateLimiter)
             {
@@ -2825,7 +2825,7 @@ private class ClientHandler
             payload["statusDescription"] = JSONValue(desc);
 
         string path = "/users/" ~ selfId;
-        logDebugging("handleSetStatus: PUT %s body=%s", path, payload.toString());
+        logDebug("handleSetStatus: PUT %s body=%s", path, payload.toString());
 
         server.apiMutex.lock();
         scope(exit) server.apiMutex.unlock();
@@ -2839,7 +2839,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.putJSON(path, payload.toString());
-            logDebugging("handleSetStatus: VRC PUT %s -> HTTP %d", path, resp.code);
+            logDebug("handleSetStatus: VRC PUT %s -> HTTP %d", path, resp.code);
             if (server.rateLimiter)
             {
                 server.rateLimiter.update(resp);
@@ -3109,11 +3109,11 @@ private class ClientHandler
                 if (haveLinks)
                     payload["bioLinks"] = JSONValue(links);
 
-                logDebugging("handleSetProfile: PUT %s body=%s",
+                logDebug("handleSetProfile: PUT %s body=%s",
                     path, payload.toString());
                 HTTPResponse resp = server.httpClient.putJSON(path,
                     payload.toString());
-                logDebugging("handleSetProfile: VRC PUT %s -> HTTP %d",
+                logDebug("handleSetProfile: VRC PUT %s -> HTTP %d",
                     path, resp.code);
                 if (server.rateLimiter)
                 {
@@ -3139,7 +3139,7 @@ private class ClientHandler
                 if (haveFields == false)
                 {
                     HTTPResponse resp = server.httpClient.get(path);
-                    logDebugging("handleSetProfile: VRC GET %s -> HTTP %d",
+                    logDebug("handleSetProfile: VRC GET %s -> HTTP %d",
                         path, resp.code);
                     if (server.rateLimiter)
                     {
@@ -3168,11 +3168,11 @@ private class ClientHandler
 
                     JSONValue payload = JSONValue([ "tags": JSONValue(tags) ]);
                     string tagPath = path ~ "/" ~ action;
-                    logDebugging("handleSetProfile: POST %s body=%s",
+                    logDebug("handleSetProfile: POST %s body=%s",
                         tagPath, payload.toString());
                     HTTPResponse resp = server.httpClient.postJSON(tagPath,
                         payload.toString());
-                    logDebugging("handleSetProfile: VRC POST %s -> HTTP %d",
+                    logDebug("handleSetProfile: VRC POST %s -> HTTP %d",
                         tagPath, resp.code);
                     if (server.rateLimiter)
                     {
@@ -3260,7 +3260,7 @@ private class ClientHandler
             ]);
             HTTPResponse resp = server.httpClient.postJSON("/userNotes",
                 payload.toString());
-            logDebugging("handleSetNote: VRC POST /userNotes (%s) -> HTTP %d",
+            logDebug("handleSetNote: VRC POST /userNotes (%s) -> HTTP %d",
                 userId, resp.code);
             if (server.rateLimiter)
             {
@@ -3352,7 +3352,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.get("/auth/user/playermoderations");
-            logDebugging("handleGetModerations: VRC GET /auth/user/playermoderations -> HTTP %d",
+            logDebug("handleGetModerations: VRC GET /auth/user/playermoderations -> HTTP %d",
                 resp.code);
             if (server.rateLimiter)
             {
@@ -3463,7 +3463,7 @@ private class ClientHandler
                 resp = server.httpClient.postJSON("/auth/user/playermoderations", payload.toString());
             else
                 resp = server.httpClient.putJSON("/auth/user/unplayermoderate", payload.toString());
-            logDebugging("handleModerateUser: action=%s user=%s -> HTTP %d",
+            logDebug("handleModerateUser: action=%s user=%s -> HTTP %d",
                 action, userId, resp.code);
             if (server.rateLimiter)
             {
@@ -3549,7 +3549,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.del("/auth/user/friends/" ~ userId);
-            logDebugging("handleUnfriend: user=%s -> HTTP %d", userId, resp.code);
+            logDebug("handleUnfriend: user=%s -> HTTP %d", userId, resp.code);
             if (server.rateLimiter)
             {
                 server.rateLimiter.update(resp);
@@ -3643,7 +3643,7 @@ private class ClientHandler
             HTTPResponse resp = action == "send"
                 ? server.httpClient.postJSON(path, "{}")
                 : server.httpClient.del(path);
-            logDebugging("handleFriendRequest: %s user=%s -> HTTP %d",
+            logDebug("handleFriendRequest: %s user=%s -> HTTP %d",
                 action, userId, resp.code);
             if (server.rateLimiter)
             {
@@ -3711,7 +3711,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.get("/users/" ~ selfId ~ "/groups");
-            logDebugging("handleGetGroups: VRC GET /users/%s/groups -> HTTP %d",
+            logDebug("handleGetGroups: VRC GET /users/%s/groups -> HTTP %d",
                 selfId, resp.code);
             if (server.rateLimiter)
             {
@@ -3875,7 +3875,7 @@ private class ClientHandler
                 {
                     HTTPResponse resp = server.httpClient.get(
                         "/groups/" ~ groupId ~ "/announcement");
-                    logDebugging("getGroupAnnouncement: VRC GET /groups/%s/announcement -> HTTP %d",
+                    logDebug("getGroupAnnouncement: VRC GET /groups/%s/announcement -> HTTP %d",
                         groupId, resp.code);
                     if (server.rateLimiter)
                     {
@@ -4023,7 +4023,7 @@ private class ClientHandler
                 case "POST": resp = server.httpClient.postJSON(path, payload); break;
                 default:     resp = server.httpClient.del(path); break;
             }
-            logDebugging("handleGroupAction: %s %s -> HTTP %d", method, path, resp.code);
+            logDebug("handleGroupAction: %s %s -> HTTP %d", method, path, resp.code);
             if (server.rateLimiter)
             {
                 server.rateLimiter.update(resp);
@@ -4210,7 +4210,7 @@ private class ClientHandler
         try
         {
             HTTPResponse resp = server.httpClient.get(path);
-            logDebugging("getGroupAdmin: VRC GET %s -> HTTP %d", path, resp.code);
+            logDebug("getGroupAdmin: VRC GET %s -> HTTP %d", path, resp.code);
             if (server.rateLimiter)
             {
                 server.rateLimiter.update(resp);
@@ -4346,7 +4346,7 @@ private class ClientHandler
                 case "POST": resp = server.httpClient.postJSON(path, payload); break;
                 default:     resp = server.httpClient.del(path); break;
             }
-            logDebugging("handleGroupAdmin: %s %s -> HTTP %d", method, path, resp.code);
+            logDebug("handleGroupAdmin: %s %s -> HTTP %d", method, path, resp.code);
             if (server.rateLimiter)
             {
                 server.rateLimiter.update(resp);
@@ -4395,13 +4395,13 @@ private class ClientHandler
                 resp.username = v.str;
             if (const(JSONValue)* v = "password" in msg)
                 resp.password = v.str;
-            logDebugging("handleAuthResponse: credentials for user=%s", resp.username);
+            logDebug("handleAuthResponse: credentials for user=%s", resp.username);
         }
         else if (kind == "two_factor")
         {
             if (const(JSONValue)* v = "code" in msg)
                 resp.code = v.str;
-            logDebugging("handleAuthResponse: two_factor code received (len=%d)",
+            logDebug("handleAuthResponse: two_factor code received (len=%d)",
                 resp.code.length);
         }
         else
@@ -4558,7 +4558,7 @@ private class ClientHandler
         if (importId)
             resp["import_id"] = JSONValue(importId);
         reply(resp);
-        logWarn("Import: %s", message);
+        logWarning("Import: %s", message);
     }
 
     void handleGetStats()
@@ -4576,7 +4576,7 @@ private class ClientHandler
             "db_path": JSONValue(server.store.path()),
         ]);
         reply(resp);
-        logDebugging("handleGetStats: events=%d worlds=%d avatars=%d db_bytes=%d",
+        logDebug("handleGetStats: events=%d worlds=%d avatars=%d db_bytes=%d",
             stats.eventCount, stats.worldCacheCount, stats.avatarCacheCount, stats.dbSizeBytes);
     }
 
@@ -5000,7 +5000,7 @@ private class ClientHandler
 
             if (gotPong == false && sending == false)
             {
-                logWarn("Client pong timeout (%ds deadline), closing stale connection",
+                logWarning("Client pong timeout (%ds deadline), closing stale connection",
                     PONG_DEADLINE.total!"seconds");
                 // shutdown(), not close(): run() is parked in a blocking
                 // receive on this stream and close() would neither wake it

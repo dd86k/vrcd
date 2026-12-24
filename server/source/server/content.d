@@ -26,6 +26,7 @@ import ddcurl;
 
 import server.ratelimit;
 import server.vrchat.auth : putJSON;
+import server.vrchat.vrcconfig : API_TIMEOUT_MS;
 
 /// Result of an image fetch. Failure is an expected outcome here (403 on
 /// other users' content, 404 on stale references), not an exception.
@@ -103,8 +104,6 @@ private immutable Duration PRINT_UPLOAD_MIN_INTERVAL = dur!"msecs"(2500);
 
 /// Timeout for large transfers (image downloads, multipart uploads).
 private enum long TRANSFER_TIMEOUT_MS = 60_000;
-/// HTTPClient default timeout, restored after large transfers.
-private enum long DEFAULT_TIMEOUT_MS = 10_000;
 
 /// The four content listings, trimmed for the front-ends. Implemented against
 /// VRChat by ContentService and against a scenario by server.mock.
@@ -302,7 +301,7 @@ class ContentService : ContentListing
             }
             catch (Exception e)
             {
-                logWarn("getImage: cache read failed for %s: %s", cachePath, e.msg);
+                logWarning("getImage: cache read failed for %s: %s", cachePath, e.msg);
                 // Fall through to a fresh download.
             }
         }
@@ -330,11 +329,11 @@ class ContentService : ContentListing
         }
 
         client.setTimeout(TRANSFER_TIMEOUT_MS);
-        scope(exit) client.setTimeout(DEFAULT_TIMEOUT_MS);
+        scope(exit) client.setTimeout(API_TIMEOUT_MS);
 
         try
         {
-            logDebugging("getImage: GET %s", path);
+            logDebug("getImage: GET %s", path);
             HTTPResponse resp = client.get(path);
             if (rateLimiter)
                 rateLimiter.update(resp);
@@ -347,11 +346,7 @@ class ContentService : ContentListing
                 return result;
             }
 
-            // resp.bytes() aliases the HTTPClient's internal buffer, which
-            // the next request on this shared client reallocates and
-            // overwrites. This result outlives apiMutex (the caller
-            // base64-encodes it after we return), so it must own its memory.
-            const(ubyte)[] data = resp.bytes().dup;
+            const(ubyte)[] data = resp.bytes();
             if (data.length == 0)
             {
                 result.error = "Empty response";
@@ -554,7 +549,7 @@ private:
         if (rateLimiter && rateLimiter.isBlocked())
             throw new Exception("Rate limited by VRChat, try again later");
 
-        logDebugging("getJSON: GET %s", path);
+        logDebug("getJSON: GET %s", path);
         HTTPResponse resp = client.get(path);
         if (rateLimiter)
             rateLimiter.update(resp);
@@ -586,7 +581,7 @@ private:
                 default:
                     return ActionResult(false, "Unsupported method: " ~ method);
             }
-            logDebugging("simpleCall: %s %s -> HTTP %d", method, path, resp.code);
+            logDebug("simpleCall: %s %s -> HTTP %d", method, path, resp.code);
             if (rateLimiter)
                 rateLimiter.update(resp);
 
@@ -617,7 +612,7 @@ private:
             return ActionResult(false, "Rate limited by VRChat, try again later");
 
         client.setTimeout(TRANSFER_TIMEOUT_MS);
-        scope(exit) client.setTimeout(DEFAULT_TIMEOUT_MS);
+        scope(exit) client.setTimeout(API_TIMEOUT_MS);
 
         // libcurl's mime code sets its own "multipart/form-data" Content-Type.
         // JSON calls now set "Content-Type: application/json" per request (see
@@ -626,7 +621,7 @@ private:
         try
         {
             HTTPResponse resp = client.postMultipart(path, form);
-            logDebugging("multipartCall: POST %s -> HTTP %d", path, resp.code);
+            logDebug("multipartCall: POST %s -> HTTP %d", path, resp.code);
             if (rateLimiter)
                 rateLimiter.update(resp);
 
@@ -640,7 +635,7 @@ private:
             else
             {
                 result.error = "HTTP " ~ resp.code.to!string;
-                logDebugging("multipartCall: POST %s failed body: %s", path, resp.text);
+                logDebug("multipartCall: POST %s failed body: %s", path, resp.text);
             }
             return result;
         }
@@ -662,7 +657,7 @@ private:
         }
         catch (Exception e)
         {
-            logWarn("saveToCache: %s: %s", cachePath, e.msg);
+            logWarning("saveToCache: %s: %s", cachePath, e.msg);
             return;
         }
 
@@ -699,7 +694,7 @@ private:
             {
                 if (total <= cacheMaxBytes)
                     break;
-                logDebugging("evictCache: removing %s (%d bytes)",
+                logDebug("evictCache: removing %s (%d bytes)",
                     baseName(entry.path), entry.size);
                 remove(entry.path);
                 total -= entry.size;
@@ -707,7 +702,7 @@ private:
         }
         catch (Exception e)
         {
-            logWarn("evictCache: %s", e.msg);
+            logWarning("evictCache: %s", e.msg);
         }
     }
 }

@@ -49,14 +49,14 @@ class AssetStore
     {
         if (acceptableName(name) == false)
         {
-            logWarn("Rejected asset name '%s'", name);
+            logWarning("Rejected asset name '%s'", name);
             return Asset.init;
         }
 
         string type = contentTypeFor(extension(name));
         if (type is null)
         {
-            logWarn("Rejected asset '%s': unhandled file type", name);
+            logWarning("Rejected asset '%s': unhandled file type", name);
             return Asset.init;
         }
 

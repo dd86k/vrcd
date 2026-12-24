@@ -69,7 +69,7 @@ string userDownloadsDir()
         string known = knownFolderPath(FOLDERID_Downloads);
         if (known)
             return known;
-        logWarn("directories: SHGetKnownFolderPath(Downloads) failed, falling back to USERPROFILE");
+        logWarning("directories: SHGetKnownFolderPath(Downloads) failed, falling back to USERPROFILE");
         return buildPath(environment.get("USERPROFILE", "."), "Downloads");
     }
     else version (linux)
@@ -104,7 +104,7 @@ private string xdgUserDir(string key)
         content = readText(path);
     catch (Exception e)
     {
-        logWarn("directories: failed to read %s: %s", path, e.msg);
+        logWarning("directories: failed to read %s: %s", path, e.msg);
         return null;
     }
 
@@ -184,7 +184,7 @@ string steamScreenshotDir()
     }
     catch (Exception e)
     {
-        logWarn("directories: failed to scan %s: %s", userdata, e.msg);
+        logWarning("directories: failed to scan %s: %s", userdata, e.msg);
     }
     return fallback;
 }
@@ -246,7 +246,7 @@ private void resolveWindows()
     }
     else
     {
-        logWarn("directories: SHGetKnownFolderPath(Pictures) failed, falling back to USERPROFILE");
+        logWarning("directories: SHGetKnownFolderPath(Pictures) failed, falling back to USERPROFILE");
         string userProfile = environment.get("USERPROFILE");
         if (userProfile)
             pictures = buildPath(userProfile, "Pictures");
@@ -327,7 +327,7 @@ private void resolveLinux()
     string home = environment.get("HOME");
     if (home is null)
     {
-        logWarn("directories: HOME not set, VRChat paths will be empty");
+        logWarning("directories: HOME not set, VRChat paths will be empty");
         return;
     }
 
@@ -364,14 +364,14 @@ private void resolveLinux()
         }
         catch (Exception e)
         {
-            logWarn("directories: failed to read %s: %s", vdfPath, e.msg);
+            logWarning("directories: failed to read %s: %s", vdfPath, e.msg);
         }
     }
 
     if (libraryPath is null)
     {
         libraryPath = buildPath(home, ".steam", "steam");
-        logWarn("directories: libraryfolders.vdf lookup failed, "
+        logWarning("directories: libraryfolders.vdf lookup failed, "
             ~ "falling back to %s", libraryPath);
     }
     if (cachedSteamRoot is null)

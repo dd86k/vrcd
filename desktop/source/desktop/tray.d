@@ -19,7 +19,7 @@ Tray startTray(Host h, Image icon)
         menuItem("&Quit", () { h.running = false; }));
     if (t is null)
     {
-        logWarn("Tray icon unavailable, closing the window quits");
+        logWarning("Tray icon unavailable, closing the window quits");
         return null;
     }
     h.onCloseRequest = () {

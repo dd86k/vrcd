@@ -140,11 +140,11 @@ class WorldCache
         if (row.found)
         {
             remember(worldId, row.name, now + WORLD_TTL);
-            logDebugging("resolve: database hit for %s -> %s", worldId, row.name);
+            logDebug("resolve: database hit for %s -> %s", worldId, row.name);
             return row.name;
         }
 
-        logDebugging("resolve: cache miss for %s, fetching", worldId);
+        logDebug("resolve: cache miss for %s, fetching", worldId);
         CachedWorld fetched = fetchWorld(worldId);
         string name = fetched.name;
         long ttl; // Time to live in seconds (unix time)
@@ -284,7 +284,7 @@ private:
         try
             store.cacheWorld(world);
         catch (Exception e)
-            logWarn("Failed to cache world %s: %s", world.id, e.msg);
+            logWarning("Failed to cache world %s: %s", world.id, e.msg);
     }
 
     /// Put a name in the memory tier.
@@ -311,7 +311,7 @@ private:
         try row = store.getCachedWorld(worldId);
         catch (Exception e)
         {
-            logWarn("Failed to read cached world %s: %s", worldId, e.msg);
+            logWarning("Failed to read cached world %s: %s", worldId, e.msg);
             return CachedWorld.init;
         }
 
@@ -342,20 +342,20 @@ private:
         // Skip fetch if rate-limited.
         if (rateLimiter && rateLimiter.isBlocked())
         {
-            logWarn("Skipping world fetch for %s: rate limited", worldId);
+            logWarning("Skipping world fetch for %s: rate limited", worldId);
             return world;
         }
 
-        logDebugging("fetchWorld: GET /worlds/%s", worldId);
+        logDebug("fetchWorld: GET /worlds/%s", worldId);
         try
         {
             HTTPResponse resp = client.get("/worlds/" ~ worldId);
-            logDebugging("fetchWorld: %s -> HTTP %d", worldId, resp.code);
+            logDebug("fetchWorld: %s -> HTTP %d", worldId, resp.code);
             if (rateLimiter)
                 rateLimiter.update(resp);
             if (resp.code != 200)
             {
-                logWarn("Failed to fetch world %s: HTTP %d", worldId, resp.code);
+                logWarning("Failed to fetch world %s: HTTP %d", worldId, resp.code);
                 return world;
             }
 
@@ -382,7 +382,7 @@ private:
         }
         catch (Exception e)
         {
-            logWarn("Error fetching world %s: %s", worldId, e.msg);
+            logWarning("Error fetching world %s: %s", worldId, e.msg);
             return CachedWorld.init;
         }
     }

@@ -20,7 +20,7 @@ import server.authdelegate;
 import server.config;
 import server.userimage : UserImage, pickUserImage;
 import server.vrchat.totp : generateTOTP;
-import server.vrchat.vrcconfig : USER_AGENT;
+import server.vrchat.vrcconfig : API_TIMEOUT_MS, USER_AGENT;
 
 /// Persisted auth state.
 struct AuthState
@@ -57,7 +57,7 @@ AuthState authenticate(ref Config config, HTTPClient client, AuthDelegator deleg
         try return attemptAuth(config, client, delegator);
         catch (AuthTimeoutException e)
         {
-            logWarn("%s; restarting VRChat login", e.msg);
+            logWarning("%s; restarting VRChat login", e.msg);
         }
     }
 }
@@ -71,7 +71,7 @@ private AuthState attemptAuth(ref Config config, HTTPClient client, AuthDelegato
     // prompt without spending a second login call on it.
     logInfo("Checking existing session...");
     HTTPResponse userResp = client.get("/auth/user");
-    logDebugging("GET /auth/user -> HTTP %d (bodyLen=%d)", userResp.code, userResp.text.length);
+    logDebug("GET /auth/user -> HTTP %d (bodyLen=%d)", userResp.code, userResp.text.length);
 
     if (userResp.code == 200)
     {
@@ -149,6 +149,7 @@ void setupClient(HTTPClient client, ref Config config)
 {
     client.setBaseUrl("https://api.vrchat.cloud/api/1");
     client.setUserAgent(USER_AGENT);
+    client.setTimeout(API_TIMEOUT_MS);
 
     // Ensure cookie jar directory exists.
     string cookiePath = config.cookieJarPath;
@@ -199,7 +200,7 @@ AuthState fullLogin(ref Config config, HTTPClient client, AuthDelegator delegato
     // Step 1: GET config (validate API).
     logInfo("Fetching API config...");
     HTTPResponse configResp = client.get("/config");
-    logDebugging("GET /config -> HTTP %d", configResp.code);
+    logDebug("GET /config -> HTTP %d", configResp.code);
     if (configResp.code != 200)
         throw new Exception(text("Failed to fetch API config: HTTP ", configResp.code));
 
@@ -212,7 +213,7 @@ AuthState fullLogin(ref Config config, HTTPClient client, AuthDelegator delegato
 
     HTTPResponse loginResp = client.get("/auth/user");
     client.removeHeader("Authorization"); // Don't send basic auth on subsequent requests.
-    logDebugging("login GET /auth/user -> HTTP %d", loginResp.code);
+    logDebug("login GET /auth/user -> HTTP %d", loginResp.code);
 
     if (loginResp.code == 401)
         throw new Exception("Login failed: invalid credentials");
@@ -288,7 +289,7 @@ void handle2FA(ref Config config, HTTPClient client, AuthDelegator delegator, co
             }
             catch (Exception e)
             {
-                logWarn("TOTP auto-generation failed: %s", e.msg);
+                logWarning("TOTP auto-generation failed: %s", e.msg);
                 autoTotpAvailable = false;
             }
         }
@@ -319,7 +320,7 @@ void handle2FA(ref Config config, HTTPClient client, AuthDelegator delegator, co
 
         JSONValue payload = JSONValue(["code": JSONValue(code)]);
         HTTPResponse resp = client.postJSON(endpoint, payload.toString());
-        logDebugging("POST %s -> HTTP %d", endpoint, resp.code);
+        logDebug("POST %s -> HTTP %d", endpoint, resp.code);
 
         if (resp.code == 200)
         {
@@ -331,7 +332,7 @@ void handle2FA(ref Config config, HTTPClient client, AuthDelegator delegator, co
         {
             // Stored secret produced a wrong code (likely stale, wrong, or
             // clock-skewed); stop auto-trying so the delegator/user can step in.
-            logWarn("Auto-generated TOTP code rejected; falling back to interactive prompt");
+            logWarning("Auto-generated TOTP code rejected; falling back to interactive prompt");
             autoTotpAvailable = false;
             retryError = "Stored TOTP code was rejected, please enter a fresh code";
         }
@@ -339,7 +340,7 @@ void handle2FA(ref Config config, HTTPClient client, AuthDelegator delegator, co
         {
             retryError = "Invalid 2FA code, please try again";
         }
-        logWarn("2FA verification failed (HTTP %d), attempt %d/%d",
+        logWarning("2FA verification failed (HTTP %d), attempt %d/%d",
             resp.code, attempt + 1, MAX_ATTEMPTS);
     }
 
@@ -364,7 +365,7 @@ AuthState finishAuth(HTTPClient client, JSONValue userJson)
     // Get WebSocket auth token.
     logInfo("Fetching WebSocket token...");
     HTTPResponse authResp = client.get("/auth");
-    logDebugging("GET /auth -> HTTP %d", authResp.code);
+    logDebug("GET /auth -> HTTP %d", authResp.code);
     if (authResp.code != 200)
         throw new Exception(text("Failed to get auth token: HTTP ", authResp.code));
 

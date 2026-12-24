@@ -788,7 +788,7 @@ private Icon pngIcon(string png)
         return Icon(decodeImage(cast(const(ubyte)[]) png), mono: true);
     catch (Exception ex)
     {
-        logWarn("Page icon: %s", ex.msg);
+        logWarning("Page icon: %s", ex.msg);
         return Icon.none;
     }
 }
