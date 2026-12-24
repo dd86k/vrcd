@@ -227,6 +227,8 @@ own shapes for `self`, `friends`, `users`, `notifications`, `groups`,
 `moderations`, `files`, `prints` and `inventory`, plus `events` at offsets from
 `now` (`"at": "-5m"` is history, `"+10s"` arrives live). Pictures are
 `server/mock/images/<file id>.png`, linked from the data by VRChat image URLs.
+They are drawn as SVG in `server/mock/art/`. After changing one, run
+`tools/mock-images.sh` (needs `rsvg-convert`).
 
 [server/mock/signin.json](server/mock/signin.json) is a scenario with nothing
 but a delegated sign-in (`signIn`): credentials, then a 2FA code. It refuses

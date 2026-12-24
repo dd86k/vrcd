@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#ffb38a"/><stop offset="1" stop-color="#e8705a"/></linearGradient></defs>
+<rect width="256" height="256" fill="url(#bg)"/>
+<path d="M0 196q32-18 64 0t64 0 64 0 64 0V256H0z" fill="#2f7f9d"/><path d="M0 220q32-18 64 0t64 0 64 0 64 0V256H0z" fill="#25657f"/>
+<g id="head">
+<path d="M62 256q4-56 66-56t66 56z" fill="#f4b933"/><path d="M128 206V256" stroke="#c98a15" stroke-width="5"/>
+<circle cx="56" cy="122" r="17" fill="#6d4630"/><circle cx="200" cy="122" r="17" fill="#6d4630"/><circle cx="56" cy="123" r="8" fill="#c08a68"/><circle cx="200" cy="123" r="8" fill="#c08a68"/>
+<path d="M52 136c0-52 32-80 76-80s76 28 76 80c0 46-32 76-76 76s-76-30-76-76z" fill="#8a5a3c"/>
+<ellipse cx="128" cy="168" rx="50" ry="38" fill="#f2dcc0"/>
+<ellipse cx="92" cy="132" rx="11" ry="13" fill="#2a1a14"/><ellipse cx="164" cy="132" rx="11" ry="13" fill="#2a1a14"/><circle cx="96" cy="127" r="4" fill="#fff"/><circle cx="168" cy="127" r="4" fill="#fff"/>
+<ellipse cx="128" cy="149" rx="15" ry="10" fill="#3b241b"/><path d="M128 158v10M108 168q10 12 20 0q10 12 20 0" fill="none" stroke="#3b241b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M86 160l-34-7M86 171l-34 5M170 160l34-7M170 171l34 5" stroke="#f9ead7" stroke-width="3" stroke-linecap="round"/>
+<path d="M66 92q2-66 62-66t62 66z" fill="#ffd04a"/><path d="M34 100q94-34 188 0q8 12-8 12q-86-24-172 0q-16 0-8-12z" fill="#f4b933"/>
+<g transform="translate(174 76)"><g fill="#8e6be8"><ellipse cy="-17" rx="7" ry="13"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(45)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(90)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(135)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(180)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(225)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(270)"/><ellipse cy="-17" rx="7" ry="13" transform="rotate(315)"/></g><circle r="10" fill="#fff0a8"/></g>
+</g></svg>
