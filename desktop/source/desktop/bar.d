@@ -120,6 +120,15 @@ Pin[] placePin(Pin[] pins, Pin p, size_t at)
     return r[0 .. at] ~ p ~ r[at .. $];
 }
 
+/// `pins` with `p` one place up, or down when `down`. The same at either end.
+Pin[] stepPin(Pin[] pins, Pin p, bool down)
+{
+    ptrdiff_t was = pins.countUntil(p);
+    if (was < 0 || (down == false && was == 0))
+        return pins;
+    return placePin(pins, p, down ? was + 2 : was - 1);
+}
+
 unittest
 {
     Pin[] pins = parsePins(["inbox", "usr_a", "nope", "more", "inbox", "feed"]);
@@ -142,4 +151,15 @@ unittest
     assert(placePin([a, b, c], c, 0) == [c, a, b]);
     assert(placePin([a, b], c, 1) == [a, c, b]);
     assert(placePin([], c, 4) == [c]);
+}
+
+// One place at a time, stopping at the ends.
+unittest
+{
+    Pin a = Pin(View.inbox), b = Pin(View.feed), c = Pin(View.stuff);
+    assert(stepPin([a, b, c], b, false) == [b, a, c]);
+    assert(stepPin([a, b, c], b, true) == [a, c, b]);
+    assert(stepPin([a, b, c], a, false) == [a, b, c]);
+    assert(stepPin([a, b, c], c, true) == [a, b, c]);
+    assert(stepPin([a, b], c, true) == [a, b]);
 }

@@ -7,7 +7,7 @@ module desktop.views;
 import core.time : Duration, dur;
 
 import std.algorithm.comparison : max, min;
-import std.algorithm.searching : canFind, startsWith;
+import std.algorithm.searching : canFind, countUntil, startsWith;
 import std.array : array, join;
 import std.string : indexOf, lineSplitter, strip, toUpper;
 import std.conv : ConvException, to;
@@ -22,6 +22,7 @@ import std.utf : count;
 
 import ddlogger;
 import dentrite.access : Live;
+import dentrite.command : Command, command, shortcuts;
 import dentrite.containers;
 import dentrite.fontfind : FontFace, FontFamily;
 import dentrite.geom : Insets, Point, Rect;
@@ -40,13 +41,14 @@ import dentrite.widgets.fontdialog : FontChoice, FontDialog, fontDialog;
 import dentrite.widgets.icons : Icon, IconView, iconView;
 import dentrite.widgets.image : Fit, imageView;
 import dentrite.widgets.label : Label, TextStyle, TextAlign, label;
+import dentrite.widgets.menu : contextMenu, menuItem, menuSeparator;
 import dentrite.widgets.list : ListItem, ListStyle, keyedColumn, listItem, virtualList;
 import dentrite.widgets.slider : slider;
 import dentrite.widgets.splitpane : Keep, splitPane;
 import dentrite.widgets.table : Table, table, tableColumn;
 import dentrite.widgets.tabs : tabBar;
-import dentrite.widgets.textarea : textArea;
-import dentrite.widgets.textbox : textBox;
+import dentrite.widgets.textarea : TextArea, textArea;
+import dentrite.widgets.textbox : TextBox, textBox;
 
 import vrcd.debugging : DEBUG_FAKES, DebugFake, isDebugNotification, isDebugUser;
 import vrcd.events : feedEventLabels, prettyNotifType, prettyPlatform;
@@ -56,8 +58,8 @@ import vrcd.profilefields : Language, PROFILE_BIO_MAX, PROFILE_LANGUAGES_MAX, PR
     PROFILE_NOTE_MAX, PROFILE_PRONOUNS_MAX, isProfileLink, knownLanguages, languageName;
 import vrcd.promotions : ALREADY_NOTIFIED_HINT, PromotableGroup, PromotionRule, RULES_MAX, RULE_NAME_MAX,
     RULE_USERS_MAX, cooldownPresets, promotableEvents, promotableStatuses;
-import desktop.access : Announcer, Arrivals, StatusMark;
-import desktop.bar : Pin, View, parsePins, pinNames, placePin, togglePin;
+import desktop.access : Announcer, Arrivals, StatusMark, Unspoken;
+import desktop.bar : Pin, View, parsePins, pinNames, placePin, stepPin, togglePin;
 import desktop.connection : PROTOCOL_ANNOUNCEMENTS, PROTOCOL_BOOP, PROTOCOL_BOOP_ITEMS, PROTOCOL_FRIEND_REQUESTS,
     PROTOCOL_GROUP_ADMIN, PROTOCOL_GROUPS, PROTOCOL_HISTORY, PROTOCOL_MODERATION, PROTOCOL_NOTES,
     PROTOCOL_PROMOTIONS, PROTOCOL_STATUS_RULES;
@@ -75,7 +77,7 @@ import desktop.fontpref : FontPref, baseFontSize, maxBodySize, minBodySize, pick
 import desktop.link : AuthKind, AuthPrompt, DapState, FeedRow, InboxEntry, Link, ProfileEdit, Shelf,
     profileChanges, withRule, withoutRule;
 import desktop.logring : LogLine;
-import desktop.settings : FeedColumn, Profile, Settings;
+import desktop.settings : FeedColumn, Profile, Settings, maxUiScale, minUiScale;
 import desktop.stream : tlsAvailable;
 import desktop.tile : Tile;
 import desktop.state : ContentFile, EventSource, INV_SECTIONS, InvSection, InventoryEntry, ModerationEntry,
@@ -296,9 +298,9 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
     views[View.inbox] = inboxPage(link, tree, layout);
     views[View.feed] = feedPage(link, tree, layout, host);
     views[View.friends] = listPage(link, layout, View.friends, pane(View.friends),
-        (Signal!string chosen) => friendList(link, chosen));
+        (Signal!string chosen) => friendList(link, chosen, layout.keys));
     views[View.groups] = listPage(link, layout, View.groups, pane(View.groups),
-        (Signal!string chosen) => groupList(link, chosen));
+        (Signal!string chosen) => groupList(link, chosen, layout.keys));
     views[View.stuff] = stuffPage(link, layout, host, picked, start.section);
     views[View.profile] = profilePage(link);
     views[View.rules] = listPage(link, layout, View.rules, pane(View.rules),
@@ -333,7 +335,7 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
     });
     signInDialogs(link, tree, putAside);
 
-    SideBar bar = new SideBar(link, layout, &go);
+    SideBar bar = new SideBar(link, host, layout, &go);
     views[View.more] = morePage(bar);
     Flexible body = expanded(views[layout.view.peek]);
     Node head = column()();
@@ -365,7 +367,7 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
             || link.caughtUp.get == false, panel("status")(state)),
         announcer,
     );
-    return bar.withGhost(window);
+    return shortcuts(windowShortcuts(host, layout, &go, &bar.press), window: true)(bar.withGhost(window));
 }
 
 /// Row over view `v` opened from MORE: back to it through `go`, the name, and PIN.
@@ -487,6 +489,7 @@ private final class SideBar
     void delegate(View) go;     /// opens a view
     Node node;                  /// the bar
     private Link link;
+    private Host host;
     private ScrollView list;    /// scrolls the pins
     private Tile[] tiles;       /// pins on the bar, top to bottom
     private Pin held;           /// pin being dragged
@@ -494,10 +497,11 @@ private final class SideBar
     private Signal!string carried;  /// name under the pointer during a drag, or empty
     private Signal!Point pointer;   /// where that name is drawn
 
-    /// Bar over `layout`, opening views through `go`.
-    this(Link link, WindowLayout layout, void delegate(View) go)
+    /// Bar over `layout` in the window of `host`, opening views through `go`.
+    this(Link link, Host host, WindowLayout layout, void delegate(View) go)
     {
         this.link = link;
+        this.host = host;
         this.layout = layout;
         this.go = go;
         slot = signal(cast(ptrdiff_t) -1);
@@ -514,7 +518,7 @@ private final class SideBar
         node = panel("bar")(column(gap: 4)(
             expanded(list),
             pad(x: 8, y: 0)(column(gap: 4)(
-                viewTile(View.more, () => layout.pins.get.canFind(Pin(layout.view.get)) == false),
+                viewTile(View.more, () => layout.pins.get.canFind(Pin(layout.view.get)) == false, "Ctrl+0"),
                 selfTile(),
             )),
         ));
@@ -580,11 +584,38 @@ private final class SideBar
         foreach (size_t i, Pin p; pins)
         {
             Tile t = p.userId.length > 0 ? friendTile(p.userId)
-                : viewTile(p.view, ((View v) => () => layout.view.get == v)(p.view));
+                : viewTile(p.view, ((View v) => () => layout.view.get == v)(p.view), pinShortcut(i));
+            t.shortcut = pinShortcut(i);
             tiles ~= t;
-            nodes ~= [new TextSized(float.nan, pinHeight, t), slotMark(i + 1)];
+            nodes ~= [new TextSized(float.nan, pinHeight, withPinMenu(t, p, i, pins.length)), slotMark(i + 1)];
         }
         return nodes;
+    }
+
+    /// `t`, the pin `p` in place `i` of `n`, with a menu to move it and take it off, for whoever cannot drag.
+    private Node withPinMenu(Tile t, Pin p, size_t i, size_t n)
+    {
+        void step(bool down)
+        {
+            layout.pins.set(stepPin(layout.pins.peek, p, down));
+            // The tiles were made anew, keep the focus on the one that moved.
+            ptrdiff_t at = layout.pins.peek.countUntil(p);
+            if (at >= 0 && at < tiles.length && tiles[at].tree)
+                host.setFocus(tiles[at]);
+        }
+        return contextMenu(
+            menuItem("Move &up", () { step(false); }, keys: "Alt+Up", enabled: () => i > 0),
+            menuItem("Move &down", () { step(true); }, keys: "Alt+Down", enabled: () => i + 1 < n),
+            menuSeparator(),
+            menuItem("&Take off the bar", () { layout.pins.set(togglePin(layout.pins.peek, p)); }),
+        )(t);
+    }
+
+    /// Presses the pin in place `i` from the top, if there is one.
+    void press(size_t i)
+    {
+        if (i < tiles.length)
+            tiles[i].activate();
     }
 
     /// Line in slot `i`, shown while a drop would go there.
@@ -610,8 +641,9 @@ private final class SideBar
         return t;
     }
 
-    /// Tile opening view `v`, with the unread count on the inbox, or on MORE while the inbox is not pinned.
-    private Tile viewTile(View v, bool delegate() on)
+    /// Tile opening view `v`, as shortcut `keys` does, with the unread count on the inbox, or on MORE while the
+    /// inbox is not pinned.
+    private Tile viewTile(View v, bool delegate() on, string keys)
     {
         IconView glyph = iconView(viewIcon(v), 26, "nav");
         Label caption = label(v == View.diagnostics ? "DIAG" : viewTitle(v).toUpper, "nav");
@@ -641,7 +673,8 @@ private final class SideBar
             size_t n = unread();
             t.accessName = n > 0 ? format("%s, %d unread", viewTitle(v), n) : viewTitle(v);
         });
-        t.setTooltip(viewTip(v));
+        t.shortcut = keys;
+        t.setTooltip(pieces([viewTip(v), keys]));
         if (v != View.more)
             drags(t, Pin(v), viewTitle(v));
         return t;
@@ -973,8 +1006,8 @@ private Node feedPage(Link link, Tree tree, WindowLayout layout, Host host)
     onePane(layout, View.feed, () => chosen.get != 0, () { chosen.set(0); });
     return column()(
         panel("header")(row(gap: 16)(
-            expanded(textBox(filter.query, placeholder: "Search names, events and details",
-                accessName: "Search feed")),
+            expanded(layout.keys.search[View.feed] = textBox(filter.query,
+                placeholder: "Search names, events and details", accessName: "Search feed")),
             button("FILTER", onClick: openFilter, variant: "field", tooltip: "Event types to show"),
         )),
         expanded(besidePane(layout, expanded(feed), () => chosen.get != 0 ? pane : null)),
@@ -1323,13 +1356,22 @@ private struct WindowLayout
     Signal!string aside;    /// pane the bar opened over the view's own: a user ID, `selfKey`, or empty
     Signal!float paneWidth; /// width of a pane beside a list, written by dragging the divider
     Computed!bool wide;     /// window fits a list and a pane side by side
+    ViewKeys keys;          /// what the shortcuts act on
+}
+
+/// What the shortcuts act on in each view, filled in as the views are built.
+private final class ViewKeys
+{
+    Node[View.max + 1] search;                 /// search box, null for none
+    bool delegate()[View.max + 1] paneOpen;    /// whether the view has its pane open, null for no pane
+    void delegate()[View.max + 1] closePane;   /// closes that pane
 }
 
 /// Layout following the window of `host`, open on `view` with `pins` on the bar.
 private WindowLayout windowLayout(Host host, View view, Pin[] pins)
 {
     return WindowLayout(signal(view), signal(pins), signal(""), signal(paneWidth),
-        host.breakpoint(minW: barWidth + minListWidth + minPaneWidth + 1));
+        host.breakpoint(minW: barWidth + minListWidth + minPaneWidth + 1), new ViewKeys);
 }
 
 /// Space above an instance heading.
@@ -1437,10 +1479,62 @@ private Node withPane(Link link, WindowLayout layout, View view, Node list, Sign
     return besidePane(layout, list, () => panes[paneKind(chosen.get)]);
 }
 
+/// Shortcuts of the window: Ctrl+1 to Ctrl+9 for the pins, Ctrl+0 for MORE, Ctrl+F to search, Escape to close the
+/// pane. Pages open through `go`, pins as if pressed through `press`.
+private Command[] windowShortcuts(Host host, WindowLayout layout, void delegate(View) go, void delegate(size_t) press)
+{
+    /// Whether text is being typed, where Escape only leaves the box and keeps what was written.
+    bool typing()
+    {
+        return cast(TextBox) host.focused || cast(TextArea) host.focused;
+    }
+    bool paneOpen()
+    {
+        bool delegate() open = layout.keys.paneOpen[layout.view.peek];
+        return layout.aside.peek.length > 0 || (open && untracked(open));
+    }
+    void closePane()
+    {
+        if (layout.aside.peek.length > 0)
+            layout.aside.set("");
+        else
+            layout.keys.closePane[layout.view.peek]();
+    }
+    void find()
+    {
+        // Views with nothing to search send you to the friends list.
+        if (layout.keys.search[layout.view.peek] is null)
+            go(View.friends);
+        Node box = layout.keys.search[layout.view.peek];
+        // A pane showing alone has the list, and its box, out of the window.
+        if (box.tree is null && paneOpen())
+            closePane();
+        if (box.tree)
+            host.setFocus(box);
+    }
+
+    Command[] all = [
+        command("Search", &find, keys: "Ctrl+F"),
+        command("Close the pane", &closePane, keys: "Escape", enabled: () => typing() == false && paneOpen()),
+        command("More", () { go(View.more); }, keys: "Ctrl+0"),
+    ];
+    foreach (size_t i; 0 .. 9)
+        all ~= command("Pin", ((size_t n) => () { press(n); })(i), keys: pinShortcut(i));
+    return all;
+}
+
+/// Shortcut of the pin in place `i` from the top, or null past the ninth.
+private string pinShortcut(size_t i)
+{
+    return i < 9 ? format("Ctrl+%d", i + 1) : null;
+}
+
 /// Keeps the pane of view `view` and the one the bar opens from showing at once, the later one staying. `open` is
 /// whether the view has its pane open and `close` closes it.
 private void onePane(WindowLayout layout, View view, bool delegate() open, void delegate() close)
 {
+    layout.keys.paneOpen[view] = open;
+    layout.keys.closePane[view] = close;
     effect(() {
         if (layout.aside.get.length > 0 && layout.view.peek == view)
             untracked(close);
@@ -2292,6 +2386,9 @@ private string statusVariant(string s)
 /// Side of an action square, matching `[button.action]` in the theme.
 private enum float actionSize = 64;
 
+/// Width of an action square over its name at the default text size.
+private enum float labelledWidth = 96;
+
 /// Entries in `inbox` not shown yet.
 private size_t unseen(InboxEntry[] inbox)
 {
@@ -2363,6 +2460,7 @@ private struct ActionState
     bool canBoop; /// a boop vrcd-server can answer with one
     bool block;   /// from a person vrcd-server can block, not blocked yet
     bool armed;   /// Block pressed, waiting for a confirm
+    bool labels;  /// names under the icons
 }
 
 /// Entry `n`: a spine coloured by its family, type and time, sender, message, then its actions. `armed` holds
@@ -2463,6 +2561,7 @@ private ActionState actionState(Link link, ref const(NotificationInfo) n, string
     s.block = person && fake == false && n.notificationType != "vrcd.promoted"
         && link.protocol.get >= PROTOCOL_MODERATION && link.isBlocked(n.senderUserId) == false;
     s.armed = s.block && armedId == n.senderUserId;
+    s.labels = link.actionLabels.get;
     return s;
 }
 
@@ -2474,6 +2573,12 @@ private Node actionRow(Link link, NotificationInfo n, ActionState s, Signal!stri
 {
     if (s.pending)
         return sized(h: actionSize)(row()(label("Waiting for VRChat", "muted")));
+    Node square(ActionIcon icon, string name, void delegate() onClick, string variant = null,
+        bool delegate() enabled = null)
+    {
+        return actionButton(icon, name, onClick, variant, enabled, s.labels);
+    }
+
     Node[] squares;
     if (s.canBoop)
         squares ~= square(ActionIcon.reply, "Boop back", () { boop(n); });
@@ -2499,10 +2604,10 @@ private Node actionRow(Link link, NotificationInfo n, ActionState s, Signal!stri
         return row(gap: 8)(squares);
 
     string who = n.senderName.length > 0 ? n.senderName : n.senderUserId;
-    Node[] first = spacers(squares.length - 1);
+    Node[] first = spacers(squares.length - 1, s.labels);
     first ~= square(ActionIcon.cross, "Cancel", () { armed.set(""); }, "action");
     first ~= label("Block " ~ who ~ "?", "strong");
-    Node[] second = spacers(squares.length);
+    Node[] second = spacers(squares.length, s.labels);
     second ~= button("BLOCK", onClick: () {
         armed.set("");
         link.blockSender(n);
@@ -2516,23 +2621,30 @@ private void delegate() responder(Link link, NotificationInfo n, NotificationRes
     return () { link.respond(n, "respond", r.type, r.data); };
 }
 
-/// Icon button `name`, tinted by what it does unless `variant` says otherwise, and pressable while `enabled`.
-private Button square(ActionIcon icon, string name, void delegate() onClick, string variant = null,
-    bool delegate() enabled = null)
+/// Icon button `name`, tinted by what it does unless `variant` says otherwise, pressable while `enabled`, and over
+/// its name when `labelled`.
+private Node actionButton(ActionIcon icon, string name, void delegate() onClick, string variant,
+    bool delegate() enabled, bool labelled)
 {
     if (variant is null)
         variant = icon == ActionIcon.check || icon == ActionIcon.join ? "actionYes"
             : icon == ActionIcon.cross || icon == ActionIcon.ban ? "actionNo" : "action";
-    return button("", onClick: onClick, icon: actionIcon(icon), variant: variant, tooltip: name, accessName: name,
+    Button b = button("", onClick: onClick, icon: actionIcon(icon), variant: variant, tooltip: name, accessName: name,
         enabled: enabled);
+    if (labelled == false)
+        return b;
+    // The button already has the name for screen readers.
+    return new TextSized(labelledWidth, float.nan, column(gap: 4, cross: CrossAlign.center)(b,
+        new Unspoken(label(name, "caption", wrap: true, align_: TextAlign.center))));
 }
 
-/// `n` empty squares, holding places in an action row.
-private Node[] spacers(size_t n)
+/// `n` empty squares, holding places in an action row, `labelled` or not.
+private Node[] spacers(size_t n, bool labelled)
 {
     Node[] r;
     foreach (size_t i; 0 .. n)
-        r ~= sized(w: actionSize, h: actionSize)(new Fixed(Size.init));
+        r ~= labelled ? new TextSized(labelledWidth, float.nan, new Fixed(Size.init))
+            : sized(w: actionSize, h: actionSize)(new Fixed(Size.init));
     return r;
 }
 
@@ -3192,7 +3304,7 @@ private Node listPage(Link link, WindowLayout layout, View view, string pane, No
 }
 
 /// Every friend, online or not, by name and narrowed by a search. A row opens their pane into `chosen`.
-private Node friendList(Link link, Signal!string chosen)
+private Node friendList(Link link, Signal!string chosen, ViewKeys keys)
 {
     Signal!string query = signal("");
     RosterRow[] rows()
@@ -3217,7 +3329,7 @@ private Node friendList(Link link, Signal!string chosen)
     }
     return column()(
         panel("header")(row(gap: 16, cross: CrossAlign.center)(
-            expanded(textBox(query, "Search friends"), 3),
+            expanded(keys.search[View.friends] = textBox(query, "Search friends"), 3),
             expanded(label(&count, "muted"), 2),
         )),
         expanded(scroll()(virtualList!(string, RosterRow)(
@@ -3320,7 +3432,7 @@ private immutable string[3] groupVisibilities = ["visible", "friends", "hidden"]
 private immutable string[3] visibilityCaptions = ["EVERYONE", "FRIENDS", "NOBODY"];
 
 /// Your groups by name, narrowed by a search, with REFRESH. A row opens the group's pane into `chosen`.
-private Node groupList(Link link, Signal!string chosen)
+private Node groupList(Link link, Signal!string chosen, ViewKeys keys)
 {
     Signal!string query = signal("");
     GroupEntry[] entries()
@@ -3355,7 +3467,7 @@ private Node groupList(Link link, Signal!string chosen)
         (GroupEntry g) => groupRow(link, g, chosen));
     return column()(
         panel("header")(row(gap: 16, cross: CrossAlign.center)(
-            expanded(textBox(query, "Search groups"), 3),
+            expanded(keys.search[View.groups] = textBox(query, "Search groups"), 3),
             expanded(status, 2),
             button("REFRESH", onClick: () { link.refreshGroups(); }, variant: "field",
                 enabled: () => link.connected.get && link.protocol.get >= PROTOCOL_GROUPS
@@ -5736,6 +5848,12 @@ private Node formRow(string name, lazy Node box)
 /// Notification, picture and window preferences. Edits apply at once and are saved by `link`.
 private Node prefsPane(Link link, Host host, FontPref fonts)
 {
+    Signal!bool contrast = signal(link.settings.highContrast);
+    effect(() {
+        bool on = contrast.get;
+        link.editPrefs((ref Settings s) { s.highContrast = on; });
+        fonts.apply(link.settings);
+    });
     Signal!bool mute = pref!"notifyMute"(link);
     bool delegate() live = () => mute.get == false;
 
@@ -5758,6 +5876,11 @@ private Node prefsPane(Link link, Host host, FontPref fonts)
         prefSlider(pref!"feedPageSize"(link), "Feed page", 10, 100, 5, "%.0f rows", null),
         label("Appearance", "heading"),
         fontRow(link, host, fonts),
+        prefSlider(pref!"uiScale"(link), "UI scale", minUiScale, maxUiScale, 25, "%.0f%%", null),
+        label("The UI scale changes the next time vrcd starts.", "muted", wrap: true),
+        checkbox(contrast, fonts.builtIn ? "High contrast" : "High contrast (not with --theme)",
+            enabled: () => fonts.builtIn),
+        checkbox(pref!"actionLabels"(link), "Names under the inbox action icons"),
         label("Notifications", "heading"),
         checkbox(mute, "Mute all"),
         grid(minCell: 260, gap: 4)(backends),

@@ -10,7 +10,7 @@ gray.750 = #29292f
 gray.700 = #323239
 gray.600 = #43434c
 gray.500 = #5a5a64
-gray.400 = #7d7d88
+gray.400 = #9494a0
 gray.300 = #a3a3ad
 gray.200 = #d2d2d8
 gray.100 = #ececf0
@@ -136,7 +136,7 @@ color = red.400
 
 [text.offline]
 font = uiStrong
-color = gray.500
+color = gray.400
 
 # Status dots, same names.
 [panel.joinMe]
@@ -156,7 +156,7 @@ fill = red.400
 radius = 10
 
 [panel.offline]
-fill = gray.500
+fill = gray.400
 radius = 10
 
 [button]
@@ -279,7 +279,7 @@ border = gray.600
 borderFocus = blue.500
 text = gray.100
 textDisabled = gray.500
-placeholder = gray.500
+placeholder = gray.400
 selection = blue.700
 radius = 6
 padX = 12
@@ -300,7 +300,7 @@ border = gray.600
 borderFocus = blue.500
 text = gray.100
 textDisabled = gray.500
-placeholder = gray.500
+placeholder = gray.400
 selection = blue.700
 radius = 6
 padX = 12
@@ -310,7 +310,7 @@ size = 17
 [checkbox]
 box = gray.950
 boxHover = gray.800
-border = gray.500
+border = gray.400
 checked = blue.600
 checkedHover = blue.500
 boxDisabled = gray.850

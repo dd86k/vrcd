@@ -22,6 +22,7 @@ final class Tile : Node
     void delegate(Point) onDrag;     /// hears the pointer while dragged, null keeps the tile from being dragged
     void delegate(bool) onDragEnd;   /// drag over, true when let go and false when cut short
     string variant;                  /// ButtonStyle variant
+    string shortcut;                 /// key that presses it from anywhere, for screen readers
     bool square;                     /// as tall as the width it is given
     bool enabled = true;             /// asked for by `PressBehavior`
     private Point from;              /// where the press began
@@ -110,6 +111,7 @@ final class Tile : Node
     {
         a.role = Role.button;
         a.label = accessName;
+        a.shortcut = shortcut;
         a.leaf = textOnly(this);
         a.allow(AccessAction.click);
     }

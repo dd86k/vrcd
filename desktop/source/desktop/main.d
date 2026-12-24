@@ -10,6 +10,8 @@ import std.json;
 import std.stdio : stderr;
 
 import bindbc.sdl : SDL_HINT_APP_ID, SDL_HINT_APP_NAME, SDL_RegisterEvents, SDL_SetHint;
+import bindbc.sdl : SDL_GetCurrentVideoDriver, SDL_GetDisplayContentScale, SDL_GetPrimaryDisplay, SDL_INIT_VIDEO,
+    SDL_Init;
 import ddlogger;
 import dentrite.c.sdl : DtEvent = SDL_Event;
 import dentrite.host : Alarm, LibraryStyles;
@@ -30,7 +32,7 @@ import desktop.link : Link;
 import desktop.logring : LogRing;
 import desktop.tray : startTray;
 import desktop.views : AppStyles, PageSpec, parsePageSpec, shell;
-import desktop.settings : Profile, Settings, defaultSettings, loadSettings;
+import desktop.settings : Profile, Settings, defaultSettings, loadSettings, maxUiScale, minUiScale;
 import desktop.stream : loadTLS;
 import desktop.utils : fixedNow;
 
@@ -208,7 +210,7 @@ private int run(Options o, LogRing ring)
     wo.checkTheme = (Theme t) { t.check!(LibraryStyles, AppStyles)(); };
     // A screenshot is drawn hidden and at scale 1, so it is the size asked for on any display.
     wo.hidden = shooting;
-    wo.scale = shooting ? 1 : 0;
+    wo.scale = shooting ? 1 : windowScale(saved.uiScale);
     wo.accessibility = shooting == false;
     scope Window w = new Window(wo);
 
@@ -398,4 +400,23 @@ private bool attachConsole()
     }
     else
         return false;
+}
+
+/// Scale for a window drawn at `percent` of the display's own, or 0 for just the display's.
+private float windowScale(float percent)
+{
+    import std.algorithm.comparison : clamp;
+    import std.math : isNaN;
+    import std.string : fromStringz;
+
+    if (isNaN(percent) || percent == 100)
+        return 0;
+    float factor = clamp(percent, minUiScale, maxUiScale) / 100;
+    if (SDL_Init(SDL_INIT_VIDEO) == false)
+        return factor;
+    // A window of a set scale is not high density, so a Wayland compositor applies the display's on top.
+    if (SDL_GetCurrentVideoDriver().fromStringz == "wayland")
+        return factor;
+    float display = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+    return display > 0 ? factor * display : factor;
 }

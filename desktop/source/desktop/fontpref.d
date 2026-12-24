@@ -1,5 +1,6 @@
 /// The font setting on the windows: the picked face for body text, the same family's semibold for buttons and
-/// headings, and the built-in theme's text sizes scaled to the picked size.
+/// headings, and the built-in theme's text sizes scaled to the picked size. The high contrast setting too, since it
+/// edits the same theme.
 ///
 /// `Settings.fontSize` 16, the default settings files already hold, keeps the theme as written, so the picked
 /// body size is stored relative to it.
@@ -39,6 +40,7 @@ final class FontPref
     private float themeBody = 17;  /// body text size of the theme as written
     private string fontsShown;     /// path, face and family of the fonts in the slots, empty for the defaults
     private float sizeShown;       /// `Settings.fontSize` the theme was last scaled to, NaN before
+    private bool contrastShown;    /// the theme was last set in high contrast
 
     /// Applies to the windows of `host`, scaling `theme`, the built-in theme text, or no theme when empty. The
     /// windows start with the default fonts.
@@ -48,6 +50,12 @@ final class FontPref
         this.theme = theme;
         if (theme.length > 0)
             themeBody = bodySizeOf(theme, themeBody);
+    }
+
+    /// True while the built-in theme is in use, a theme file having its own colours.
+    bool builtIn()
+    {
+        return theme.length > 0;
     }
 
     /// Body text size in logical pixels for `Settings.fontSize` `fontSize`.
@@ -70,7 +78,7 @@ final class FontPref
         return FontFile(findFonts(null).slots[0]);
     }
 
-    /// Applies the font and the size of `s` where they changed.
+    /// Applies the font, the size and the contrast of `s` where they changed.
     void apply(const Settings s)
     {
         string fonts = s.fontPath.length > 0 ? format("%s|%d|%s", s.fontPath, s.fontFace, s.fontFamily) : "";
@@ -79,10 +87,12 @@ final class FontPref
             fontsShown = fonts;
             setFonts(s);
         }
-        if (theme.length > 0 && s.fontSize != sizeShown)
+        if (theme.length > 0 && (s.fontSize != sizeShown || s.highContrast != contrastShown))
         {
             sizeShown = s.fontSize;
-            host.setTheme(new Theme(scaleSizes(theme, factorOf(s.fontSize)), "vrcd.theme"));
+            contrastShown = s.highContrast;
+            string text = s.highContrast ? highContrast(theme) : theme;
+            host.setTheme(new Theme(scaleSizes(text, factorOf(s.fontSize)), "vrcd.theme"));
         }
     }
 
@@ -165,6 +175,34 @@ string scaleSizes(string text, float factor)
     return r;
 }
 
+/// Palette of the high contrast setting, over the entries of the same names.
+private immutable string[string] contrastPalette;
+
+shared static this()
+{
+    contrastPalette = [
+        "gray.950": "#000000", "gray.900": "#000000", "gray.850": "#0c0c0e", "gray.800": "#18181b",
+        "gray.750": "#5c5c66", "gray.700": "#3a3a42", "gray.600": "#70707a", "gray.500": "#a8a8b2",
+        "gray.400": "#dcdce2", "gray.300": "#ececf0", "gray.200": "#ffffff", "gray.100": "#ffffff",
+        "blue.400": "#8fbcff", "red.400": "#ffa0a0",
+    ];
+}
+
+/// Theme `text` with the high contrast palette.
+string highContrast(string text)
+{
+    string r;
+    foreach (string line; text.lineSplitter)
+    {
+        ptrdiff_t eq = line.indexOf('=');
+        if (eq > 0)
+            if (const(string) *color = line[0 .. eq].strip in contrastPalette)
+                line = line[0 .. eq].strip ~ " = " ~ *color;
+        r ~= line ~ "\n";
+    }
+    return r;
+}
+
 /// Size of the `[text]` section of theme `text`, or `fallback` when it sets none.
 private float bodySizeOf(string text, float fallback)
 {
@@ -197,4 +235,46 @@ unittest
     assert(bodySizeOf(t, 1) == 17);
     assert(bodySizeOf("[text.title]\nsize = 22\n", 9) == 9);
     assert(factorOf(16) == 1 && factorOf(0) == 1 && factorOf(float.nan) == 1 && factorOf(80) == 2.5f);
+}
+
+// Text stays readable on every background it is drawn on: 4.5 to 1 by WCAG AA, 7 to 1 by AAA in high contrast.
+unittest
+{
+    import std.algorithm.comparison : max, min;
+    import std.math : pow;
+
+    /// Colour `name` in the palette of `theme`, as "#rrggbb".
+    string named(string theme, string name)
+    {
+        foreach (string line; theme.lineSplitter)
+        {
+            ptrdiff_t eq = line.indexOf('=');
+            if (eq > 0 && line[0 .. eq].strip == name)
+                return line[eq + 1 .. $].strip;
+        }
+        assert(false, name);
+    }
+    /// Relative luminance of `color`.
+    double luminance(string color)
+    {
+        double part(size_t at)
+        {
+            double v = color[at .. at + 2].to!int(16) / 255.0;
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5);
+    }
+
+    string plain = import("vrcd.theme");
+    foreach (bool high; [false, true])
+    {
+        string theme = high ? highContrast(plain) : plain;
+        foreach (string text; ["gray.400", "gray.300", "gray.200", "gray.100", "blue.400", "red.400"])
+            foreach (string under; ["gray.950", "gray.900", "gray.850", "gray.800"])
+            {
+                double a = luminance(named(theme, text)), b = luminance(named(theme, under));
+                double ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05);
+                assert(ratio >= (high ? 7 : 4.5), format("%s on %s: %.2f", text, under, ratio));
+            }
+    }
 }

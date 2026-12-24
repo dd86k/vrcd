@@ -48,6 +48,13 @@ The client is now called the desktop app, and its packages are renamed to match.
   actions are read out.
 - Each status has a shape as well as a colour: disc for Online, triangle for Join
   Me, diamond for Ask Me, square for Busy, ring for Offline.
+- Shortcuts: Ctrl+1 to Ctrl+9 open the pins, Ctrl+0 MORE, Ctrl+F searches, Escape
+  closes the pane.
+- Pins have a menu to move them or take them off, and move with Alt+Up and
+  Alt+Down.
+- Brighter grey text. Settings has high contrast, a UI scale, and names under the
+  inbox action icons.
+- Fixes the picked font and text size not being saved.
 
 ### Server
 

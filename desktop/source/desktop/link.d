@@ -272,6 +272,7 @@ final class Link
     Signal!uint rulesSaved;             /// bumped as vrcd-server takes a save sent from here
     Signal!long protocol;          /// vrcd-server protocol version, 0 until connected
     Signal!bool tray;              /// system tray icon wanted, as saved
+    Signal!bool actionLabels;      /// names under the inbox action icons, as saved
     Signal!size_t feedPageSize;    /// feed rows per page, as saved
     Signal!uint profilesLanded;    /// bumped as fetched profiles land, fail, or are dropped
     Signal!uint historiesLanded;   /// bumped as fetched histories land, fail, or are dropped
@@ -404,6 +405,7 @@ final class Link
         rulesSaved = signal(0u);
         protocol = signal(0L);
         tray = signal(saved.tray);
+        actionLabels = signal(saved.actionLabels);
         feedPageSize = signal(pageSize(saved));
         profilesLanded = signal(0u);
         historiesLanded = signal(0u);
@@ -745,6 +747,7 @@ final class Link
         if (watcher)
             watcher.writeMetadata = saved.insertPictureMetadata;
         tray.set(saved.tray);
+        actionLabels.set(saved.actionLabels);
         feedPageSize.set(pageSize(saved));
         prefsDirty = true;
         prefsEdited = MonoTime.currTime;
@@ -776,6 +779,13 @@ final class Link
         disk.notifyEventFilter = saved.notifyEventFilter;
         disk.insertPictureMetadata = saved.insertPictureMetadata;
         disk.tray = saved.tray;
+        disk.fontPath = saved.fontPath;
+        disk.fontFace = saved.fontFace;
+        disk.fontFamily = saved.fontFamily;
+        disk.fontSize = saved.fontSize;
+        disk.uiScale = saved.uiScale;
+        disk.highContrast = saved.highContrast;
+        disk.actionLabels = saved.actionLabels;
         disk.feedPageSize = saved.feedPageSize;
         disk.inboxNewestFirst = saved.inboxNewestFirst;
         disk.pins = saved.pins;

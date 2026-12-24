@@ -38,6 +38,27 @@ pin it. Drag on the bar to change the order. A friend is pinned from their
 pane, which then opens from the bar beside any view. STATUS opens yours the
 same way.
 
+A right click on a pin, or the menu key, moves it or takes it off without
+dragging.
+
+### Shortcuts
+
+| Key | Action |
+|---|---|
+| Ctrl+1 to Ctrl+9 | Press that pin, from the top |
+| Ctrl+0 | MORE |
+| Ctrl+F | Search the view, or friends where there is nothing to search |
+| Escape | Close the pane. In a text box, clear or leave it |
+| Alt+Up, Alt+Down | Move the focused pin |
+| Tab, Shift+Tab | Next and previous control |
+
+### Accessibility
+
+Settings > PREFERENCES > Appearance has the font and text size, a UI scale for
+everything else (read at startup), high contrast, and names under the inbox
+action icons. High contrast edits the built-in theme, so it does nothing with
+`--theme`. Screen readers need AccessKit, see Requirements.
+
 The app opens on the first view pinned.
 
 ### "Open in VRChat"
@@ -107,7 +128,7 @@ what depends on a signal that moved is laid out and drawn again.
 | `bar.d`, `tile.d` | What is pinned to the side bar, and the tile that can be dragged onto it |
 | `vrcd.theme` | Built-in theme |
 | `access.d` | Status shapes, and what only screen readers hear |
-| `fonts.d`, `fontpref.d` | Font files on the system, and the font setting |
+| `fonts.d`, `fontpref.d` | Font files on the system, and the font and contrast settings |
 | `faces.d`, `imagedisk.d` | Profile pictures, and pictures kept on disk across restarts |
 | `tray.d`, `logring.d` | Tray icon, and the log lines Diagnostics shows |
 | `connection.d`, `stream.d`, `embedded.d` | JSON-L connection over TCP, TLS, or a pipe to an embedded vrcd-server |

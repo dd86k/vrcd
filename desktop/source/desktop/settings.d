@@ -64,6 +64,9 @@ struct FeedColumn
     bool shown;  /// false when hidden from the header menu
 }
 
+/// Smallest and largest `Settings.uiScale`.
+enum float minUiScale = 75, maxUiScale = 200;
+
 /// Persistent application settings, saved as JSON.
 ///
 /// Split deliberately: connections live in `profiles`, everything else is an
@@ -78,6 +81,9 @@ struct Settings
     int fontFace;       /// face of `fontPath` in a collection, or a variable font's named instance
     string fontFamily;  /// family of `fontPath`, its bold face found by this name
     float fontSize = 16.0f;
+    float uiScale = 100;  /// percent, read when the app starts
+    bool highContrast;    /// brighter text and lines on black
+    bool actionLabels;    /// names under the inbox action icons
     float feedPageSize = 25.0f;
 
     // VR notification backends
@@ -344,6 +350,11 @@ Settings loadSettings()
         if (const(JSONValue) *jinsert_picture_metadata = "insert_picture_metadata" in json)
             if (jinsert_picture_metadata.type == JSONType.true_)
                 s.insertPictureMetadata = true;
+        readFloat(json, "ui_scale", s.uiScale);
+        if (const(JSONValue) *jhigh_contrast = "high_contrast" in json)
+            s.highContrast = jhigh_contrast.type == JSONType.true_;
+        if (const(JSONValue) *jaction_labels = "action_labels" in json)
+            s.actionLabels = jaction_labels.type == JSONType.true_;
         if (const(JSONValue) *jtray = "tray" in json)
             s.tray = jtray.type == JSONType.true_;
         if (const(JSONValue) *jfeed_show_self_events = "feed_show_self_events" in json)
@@ -455,6 +466,9 @@ void saveSettings(Settings s)
             json["feed_columns"] = columnArr;
         json["inbox_newest_first"] = s.inboxNewestFirst;
         json["tray"] = s.tray;
+        json["ui_scale"] = s.uiScale;
+        json["high_contrast"] = s.highContrast;
+        json["action_labels"] = s.actionLabels;
         json["pins"] = s.pins;
 
         write(path, json.toPrettyString());
