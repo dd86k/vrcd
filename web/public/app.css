@@ -176,7 +176,12 @@ button { font: inherit; color: inherit; }
 .av.xs { width: 1.4rem; height: 1.4rem; font-size: .5rem; }
 /* Group icons are rounded squares in VRChat. */
 .av.sq { border-radius: 22%; }
-.dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--muted); flex: none; }
+/* A disc when active, and a shape per other status, so none rests on its colour. */
+.dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; background: currentColor; flex: none; }
+.dot.join-me { border-radius: 0; clip-path: polygon(50% 6.7%, 100% 93.3%, 0 93.3%); }
+.dot.ask-me { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.dot.busy { border-radius: 0; clip-path: inset(8% round 10%); }
+.dot.offline { box-sizing: border-box; background: none; border: .16rem solid; }
 .dot.big { width: 1rem; height: 1rem; }
 .plat { flex: none; font-size: .65rem; letter-spacing: .04em; color: var(--muted);
     border: 1px solid var(--line-hi); border-radius: 4px; padding: .15rem .4rem; }

@@ -151,8 +151,8 @@ Log directories:
 - **FreeType** and **HarfBuzz**
 - **SDL3_image** (optional): pictures other than PNG. Loaded at run time when present
 - **AccessKit** (optional): screen readers, `libaccesskit.so` or `accesskit.dll` from accesskit-c 0.23.2. Loaded at run
-  time when present, `DENTRITE_ACCESSKIT` names the file if it is elsewhere. The Windows zip, Flatpak and x86_64
-  AppImage carry it, the .deb and AArch64 AppImage do not
+  time when present, `DENTRITE_ACCESSKIT` names the file if it is elsewhere. Every package
+  but the AArch64 AppImage carries it, upstream has no Linux build for that
 - **DMD**, **GDC**, or **LDC** (D compiler) and **DUB** for building
 
 Fonts are looked for in a `fonts` folder beside the binary first, then in the

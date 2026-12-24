@@ -1,9 +1,12 @@
 #!/bin/bash
 # package-deb.sh: Build Debian (.deb) packages for vrcd desktop and/or server
 # Usage: [DC=COMPILER] ./package-deb.sh [-c COMPILER] [--static] [desktop|server|all]
+# Needs: dpkg-deb, dub, and for the amd64 desktop package curl, unzip and strip,
+#        for the AccessKit it carries. No distribution packages the library.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${SCRIPT_DIR}/packaging/accesskit.sh"
 VERSION="$(cat "${SCRIPT_DIR}/VERSION")"
 ICON="${SCRIPT_DIR}/res/vrcd-logo.png"
 MAINTAINER="dd86k <dd@dax.moe>"
@@ -98,6 +101,25 @@ Type=Application
 Categories=Utility;Network;
 EOF
         chmod 644 "${stage}/usr/share/applications/vrcd-desktop.desktop"
+
+        # In a folder of its own, which the app looks in, so it cannot clash
+        # with a system copy.
+        if [[ "${ARCH}" == amd64 ]]; then
+            local accesskit="${WORKDIR}/accesskit"
+            fetch_accesskit "${SCRIPT_DIR}/packaging/deps/cache" "${accesskit}"
+            install -Dm644 "${accesskit}/libaccesskit.so" "${stage}/usr/lib/vrcd-desktop/libaccesskit.so"
+            strip --strip-unneeded "${stage}/usr/lib/vrcd-desktop/libaccesskit.so"
+            install -Dm644 -t "${docdir}/accesskit" "${accesskit}"/LICENSE*
+            {
+                echo
+                echo "Files: usr/lib/vrcd-desktop/libaccesskit.so"
+                echo "Copyright: The AccessKit contributors"
+                echo "License: MIT or Apache-2.0, and BSD-3-Clause"
+                echo " See /usr/share/doc/${pkgname}/accesskit."
+            } >> "${docdir}/copyright"
+        else
+            echo "warning: no AccessKit for ${ARCH}, screen readers will not work" >&2
+        fi
     fi
 
     local installed_size

@@ -212,6 +212,8 @@ private int run(Options o, LogRing ring)
     wo.hidden = shooting;
     wo.scale = shooting ? 1 : windowScale(saved.uiScale);
     wo.accessibility = shooting == false;
+    version (linux)
+        findAccessKit();
     scope Window w = new Window(wo);
 
     // A theme file keeps the sizes it sets.
@@ -419,4 +421,18 @@ private float windowScale(float percent)
         return factor;
     float display = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     return display > 0 ? factor * display : factor;
+}
+
+/// Points dentrite at the AccessKit the .deb carries, unless the environment names one.
+version (linux)
+private void findAccessKit()
+{
+    import std.file : exists, thisExePath;
+    import std.path : buildNormalizedPath, dirName;
+    import std.process : environment;
+
+    enum string variable = "DENTRITE_ACCESSKIT";
+    string path = buildNormalizedPath(thisExePath.dirName, "../lib/vrcd-desktop/libaccesskit.so");
+    if (environment.get(variable).length == 0 && path.exists)
+        environment[variable] = path;
 }

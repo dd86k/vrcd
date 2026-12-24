@@ -44,9 +44,9 @@ The client is now called the desktop app, and its packages are renamed to match.
 - Pictures, Other and Diagnostics rows have their text on the left and a small
   button on the right. Pictures shows where its folders are.
 - Fixes Pictures and Settings running off their panels in a narrow window.
-- Works with screen readers through AccessKit, which the Windows zip, Flatpak and
-  x86_64 AppImage carry. Connection changes, new notifications and the outcome of
-  actions are read out.
+- Works with screen readers through AccessKit, which every
+  package but the AArch64 AppImage carries. Connection changes, new
+  notifications and the outcome of actions are read out.
 - Each status has a shape as well as a colour: disc for Online, triangle for Join
   Me, diamond for Ask Me, square for Busy, ring for Offline.
 - Shortcuts: Ctrl+1 to Ctrl+9 open the pins, Ctrl+0 MORE, Ctrl+F searches, Escape
@@ -73,6 +73,8 @@ The client is now called the desktop app, and its packages are renamed to match.
 
 ### Web
 
+- Each status has the shape it has in the desktop app, as well as a colour.
+- Fixes friend rows and profiles not showing their status dot.
 - ONLINE lists instances by world name instead of in no particular order.
 - No longer needs libmicrohttpd.
 - WebSockets are same-origin only. A reverse proxy has to pass the original
@@ -86,6 +88,7 @@ The client is now called the desktop app, and its packages are renamed to match.
 
 ### Packaging
 
+- The amd64 .deb carries AccessKit, for screen readers.
 - `vrcd-client` packages are now `vrcd-desktop`. The .deb replaces
   `vrcd-client`.
 

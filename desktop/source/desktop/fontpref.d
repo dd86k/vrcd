@@ -182,7 +182,7 @@ shared static this()
 {
     contrastPalette = [
         "gray.950": "#000000", "gray.900": "#000000", "gray.850": "#0c0c0e", "gray.800": "#18181b",
-        "gray.750": "#5c5c66", "gray.700": "#3a3a42", "gray.600": "#70707a", "gray.500": "#a8a8b2",
+        "gray.750": "#5c5c66", "gray.700": "#3a3a42", "gray.600": "#70707a", "gray.500": "#a8a8b2", "gray.450": "#8a8a94",
         "gray.400": "#dcdce2", "gray.300": "#ececf0", "gray.200": "#ffffff", "gray.100": "#ffffff",
         "blue.400": "#8fbcff", "red.400": "#ffa0a0",
     ];
@@ -265,6 +265,13 @@ unittest
         return 0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5);
     }
 
+    /// Contrast of palette colours `one` and `other` in `theme`.
+    double contrast(string theme, string one, string other)
+    {
+        double a = luminance(named(theme, one)), b = luminance(named(theme, other));
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05);
+    }
+
     string plain = import("vrcd.theme");
     foreach (bool high; [false, true])
     {
@@ -272,9 +279,14 @@ unittest
         foreach (string text; ["gray.400", "gray.300", "gray.200", "gray.100", "blue.400", "red.400"])
             foreach (string under; ["gray.950", "gray.900", "gray.850", "gray.800"])
             {
-                double a = luminance(named(theme, text)), b = luminance(named(theme, under));
-                double ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05);
+                double ratio = contrast(theme, text, under);
                 assert(ratio >= (high ? 7 : 4.5), format("%s on %s: %.2f", text, under, ratio));
             }
+        // Blue buttons, at rest, hovered and pressed.
+        foreach (string fill; ["blue.600", "blue.650", "blue.700"])
+            assert(contrast(theme, "white", fill) >= 4.5, fill);
+        // Outlines of text boxes, 3 to 1 as graphics.
+        foreach (string under; ["gray.950", "gray.900", "gray.850", "gray.800"])
+            assert(contrast(theme, "gray.450", under) >= 3, under);
     }
 }

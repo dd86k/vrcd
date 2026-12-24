@@ -483,9 +483,16 @@ function shotBackground(name) {
            "hsl(" + hue2 + " 40% 20%) 60%, hsl(" + hue2 + " 35% 12%))";
 }
 
-function statusDot(status, big) {
-    var dot = el("span", "dot" + (big ? " big" : ""));
-    dot.style.background = STATUS_COLORS[status] || "#8a8a99";
+/* A shape per status as well as a colour, the desktop app's. Spoken names it
+   for screen readers, where no text beside it does. */
+function statusDot(status, big, spoken) {
+    var known = STATUS_COLORS[status] ? status : "offline";
+    var dot = el("span", "dot " + known.replace(" ", "-") + (big ? " big" : ""));
+    dot.style.color = STATUS_COLORS[known];
+    if (spoken) {
+        dot.setAttribute("role", "img");
+        dot.setAttribute("aria-label", known === "offline" ? "Offline" : statusName(known));
+    }
     return dot;
 }
 
@@ -649,7 +656,7 @@ function tabButton(tab) {
 function selfCard() {
     var card = el("button", "self-card" + (view.tab === "profile" ? " on" : ""));
     var self = state.self;
-    card.appendChild(statusDot(self ? self.status : "offline", true));
+    card.appendChild(statusDot(self ? self.status : "offline", true, true));
 
     var who = el("div", "who");
     who.appendChild(el("div", "name", self ? self.displayName : "Not signed in"));
@@ -679,7 +686,7 @@ function friendRow(friend) {
 
     var who = el("div", "who");
     var line = el("div", "n");
-    line.appendChild(statusDot(friend.status));
+    line.appendChild(statusDot(friend.status, false, true));
     line.appendChild(document.createTextNode(" " + friend.displayName));
     who.appendChild(line);
     if (friend.statusDescription)
@@ -4965,7 +4972,7 @@ function renderProfile(body, person, opts) {
     if (p.pronouns) hero.appendChild(el("div", "pronouns", p.pronouns));
 
     var sub = el("div", "sub");
-    sub.appendChild(statusDot(p.status));
+    sub.appendChild(statusDot(p.status, false, !!p.statusDescription));
     sub.appendChild(document.createTextNode(" " +
         (p.statusDescription || p.status || "unknown")));
     hero.appendChild(sub);
