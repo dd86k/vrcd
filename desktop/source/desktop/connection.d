@@ -290,7 +290,7 @@ class ServerConnection
         {
             pendingSocket = sock;
             if (sock && closing)
-                shutDown(sock);
+                shutDownSocket(sock);
         }
     }
 
@@ -305,13 +305,6 @@ class ServerConnection
                 lastConnectError = "Connection cancelled";
             return closing == false;
         }
-    }
-
-    /// Shut `sock` down both ways, ignoring errors.
-    private static void shutDown(Socket sock)
-    {
-        try sock.shutdown(SocketShutdown.BOTH);
-        catch (Exception) {}
     }
 
     private bool handshake()
@@ -899,7 +892,7 @@ class ServerConnection
         {
             closing = true;
             if (pendingSocket)
-                shutDown(pendingSocket);
+                shutDownSocket(pendingSocket);
             if (stream)
             {
                 try stream.unblock();
@@ -1276,7 +1269,7 @@ unittest
         c.close();
         t.join();
         assert(ok == false);
-        assert(MonoTime.currTime - from < dur!"seconds"(2));
+        assert(MonoTime.currTime - from < dur!"seconds"(2), tls ? "TLS" : "plain");
         c.dispose();
         listener.close();
     }

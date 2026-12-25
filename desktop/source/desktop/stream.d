@@ -36,6 +36,23 @@ abstract class Stream
     abstract void close();
 }
 
+version (Windows)
+{
+    private import core.sys.windows.basetsd : HANDLE;
+    private extern (Windows) int CancelIoEx(HANDLE, void*) nothrow @nogc;
+}
+
+/// Shut `sock` down both ways, ending a call another thread is blocked in on it. Ignores errors.
+void shutDownSocket(Socket sock)
+{
+    try sock.shutdown(SocketShutdown.BOTH);
+    catch (Exception) {}
+    // NOTE: On Windows a receive already waiting outlives the shutdown until the peer closes its side.
+    // Cancelled after, so that one started in between fails on its own.
+    version (Windows)
+        CancelIoEx(cast(HANDLE) sock.handle, null);
+}
+
 /// Plain (unencrypted) TCP stream.
 class PlainStream : Stream
 {
@@ -58,7 +75,7 @@ class PlainStream : Stream
 
     override void unblock()
     {
-        try sock.shutdown(SocketShutdown.BOTH); catch (Exception) {}
+        shutDownSocket(sock);
     }
 
     override void close()
@@ -417,8 +434,7 @@ class TLSClientStream : Stream
     override void unblock()
     {
         socketDown = true;
-        try sock.shutdown(SocketShutdown.BOTH);
-        catch (Exception) {}
+        shutDownSocket(sock);
     }
 
     override void close()
