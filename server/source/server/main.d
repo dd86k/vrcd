@@ -244,7 +244,7 @@ void cmdRun(ref Config config)
 
         installSignalHandlers();
         while (g_running)
-            Thread.sleep(dur!"msecs"(1000));
+            Thread.sleep(dur!"msecs"(100));
         finish();
     }
 
@@ -498,7 +498,7 @@ void cmdRun(ref Config config)
     // Wait for a shutdown signal. The session cookie is already flushed
     // after each (re)auth; we only need one more flush on the way out.
     while (g_running)
-        Thread.sleep(dur!"msecs"(1000));
+        Thread.sleep(dur!"msecs"(100));
 
     logInfo("Shutting down, flushing session...");
     synchronized (vrcApiMutex)

@@ -47,6 +47,8 @@ class LogWatcher
 {
     private Thread thread;
     private shared bool running;
+    private Mutex stopLock;
+    private Condition stopCond; /// notified by stop(), ends the wait between polls
     shared bool writeMetadata = true;
     private MessageQueue queue;
     private uint sdlEventType;
@@ -84,6 +86,8 @@ class LogWatcher
     {
         this.queue = queue;
         this.sdlEventType = sdlEventType;
+        stopLock = new Mutex();
+        stopCond = new Condition(stopLock);
     }
 
     void start()
@@ -94,9 +98,14 @@ class LogWatcher
         thread.start();
     }
 
+    /// Ask the thread to end, waking it when it sits between polls.
     void stop()
     {
-        running = false;
+        synchronized (stopLock)
+        {
+            running = false;
+            stopCond.notify();
+        }
     }
 
     void join()
@@ -147,7 +156,11 @@ class LogWatcher
             }
 
             // Poll every second, matching VRCX.
-            Thread.sleep(1.seconds);
+            synchronized (stopLock)
+            {
+                if (running)
+                    stopCond.wait(1.seconds);
+            }
         }
     }
 
@@ -1028,4 +1041,18 @@ unittest
         assert(w.roomLoading == loading[i], lines[i]);
     }
     assert(w.currentPlayers.length == 3);
+}
+
+// Stopping does not sit out the wait between polls.
+unittest
+{
+    import core.time : MonoTime;
+
+    LogWatcher w = new LogWatcher(new MessageQueue(), 0);
+    w.start();
+    Thread.sleep(200.msecs);
+    MonoTime from = MonoTime.currTime;
+    w.stop();
+    w.join();
+    assert(MonoTime.currTime - from < 500.msecs);
 }

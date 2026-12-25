@@ -5,6 +5,7 @@
 module desktop.connection;
 
 import core.sync.mutex;
+import core.time : Duration, MonoTime, dur;
 import std.json;
 import std.conv : to;
 import std.socket;
@@ -95,6 +96,43 @@ enum long PROTOCOL_REQUEST_IDS = 26;
 /// on the wire for events that get dropped on arrival.
 enum int CATCH_UP_LIMIT = 1000;
 
+/// How long to wait for the server to accept a connection.
+private enum Duration CONNECT_TIMEOUT = dur!"seconds"(10);
+
+/// How often a pending connection checks whether it was cancelled.
+private enum Duration CONNECT_POLL = dur!"msecs"(50);
+
+/// Connect `sock` to `addr`, throwing a SocketException on failure, after `timeout`, or once `cancelled` says so.
+private void connectSocket(Socket sock, Address addr, Duration timeout, scope bool delegate() cancelled)
+{
+    sock.blocking = false;
+    sock.connect(addr);
+
+    // NOTE: Windows reports a refused connection in the error set only.
+    SocketSet writable = new SocketSet();
+    SocketSet failed = new SocketSet();
+    MonoTime deadline = MonoTime.currTime + timeout;
+    while (true)
+    {
+        if (cancelled())
+            throw new SocketException("Connection cancelled");
+        if (MonoTime.currTime >= deadline)
+            throw new SocketException("Connection timed out");
+        writable.reset();
+        failed.reset();
+        writable.add(sock);
+        failed.add(sock);
+        if (Socket.select(null, writable, failed, CONNECT_POLL) > 0)
+            break;
+    }
+
+    int error;
+    sock.getOption(SocketOptionLevel.SOCKET, SocketOption.ERROR, error);
+    if (error != 0)
+        throw new SocketOSException("Unable to connect socket", error);
+    sock.blocking = true;
+}
+
 /// TCP connection to the vrcd server.
 /// Handles auth, catch-up, and live event streaming via JSON-L.
 /// Supports optional TLS encryption when compiled with the openssl dependency.
@@ -109,6 +147,9 @@ class ServerConnection
     private string tlsClientCert;
     private string tlsClientKey;
     private Stream stream;
+    private Mutex closeLock;      /// guards the two below, and setting `stream`
+    private Socket pendingSocket; /// socket still in its TLS handshake, or null
+    private bool closing;         /// close() was called
     /// Set when the server is this process's own child: connect() adopts
     /// this instead of opening a socket. Everything past the handshake is
     /// identical, which is the point of reusing the transport abstraction.
@@ -138,6 +179,7 @@ class ServerConnection
         this.tlsClientCert = tlsClientCert;
         this.tlsClientKey = tlsClientKey;
         this.sendMutex = new Mutex();
+        this.closeLock = new Mutex();
     }
 
     /// Set callback for incoming events.
@@ -170,10 +212,11 @@ class ServerConnection
         TcpSocket tcpSock = new TcpSocket();
         try
         {
-            tcpSock.connect(new InternetAddress(host, port));
+            connectSocket(tcpSock, new InternetAddress(host, port), CONNECT_TIMEOUT, &isClosing);
         }
         catch (SocketException e)
         {
+            tcpSock.close();
             logError("Failed to connect to %s:%d: %s", host, port, e.msg);
             lastConnectError = e.msg;
             return false;
@@ -193,20 +236,26 @@ class ServerConnection
                     return false;
                 }
             }
-            try stream = new TLSClientStream(tcpSock, sslCtx, host, tlsSkipVerify == false);
+            Stream tls;
+            setPending(tcpSock);
+            try tls = new TLSClientStream(tcpSock, sslCtx, host, tlsSkipVerify == false);
             catch (Exception e)
             {
+                setPending(null);
                 logError("TLS handshake failed with %s:%d: %s", host, port, e.msg);
                 lastConnectError = "TLS handshake: " ~ e.msg;
                 tcpSock.close();
                 return false;
             }
+            if (adopt(tls) == false)
+                return false;
         }
         else
         {
             if (useTls)
                 logWarning("TLS requested but not available, connecting without TLS");
-            stream = new PlainStream(tcpSock);
+            if (adopt(new PlainStream(tcpSock)) == false)
+                return false;
         }
 
         logInfo("Connected to %s:%d%s", host, port, useTls ? " (TLS)" : "");
@@ -221,9 +270,48 @@ class ServerConnection
     /// secret would strengthen.
     private bool connectEmbedded()
     {
-        stream = embeddedStream;
+        if (adopt(embeddedStream) == false)
+            return false;
         logInfo("Connected to embedded server");
         return handshake();
+    }
+
+    /// Whether close() was called.
+    private bool isClosing()
+    {
+        synchronized (closeLock)
+            return closing;
+    }
+
+    /// Set the socket close() shuts down while there is no stream yet, null for none.
+    private void setPending(Socket sock)
+    {
+        synchronized (closeLock)
+        {
+            pendingSocket = sock;
+            if (sock && closing)
+                shutDown(sock);
+        }
+    }
+
+    /// Make `s` the stream, freed by dispose(). False when close() came first.
+    private bool adopt(Stream s)
+    {
+        synchronized (closeLock)
+        {
+            pendingSocket = null;
+            stream = s;
+            if (closing)
+                lastConnectError = "Connection cancelled";
+            return closing == false;
+        }
+    }
+
+    /// Shut `sock` down both ways, ignoring errors.
+    private static void shutDown(Socket sock)
+    {
+        try sock.shutdown(SocketShutdown.BOTH);
+        catch (Exception) {}
     }
 
     private bool handshake()
@@ -797,7 +885,8 @@ class ServerConnection
         }
     }
 
-    /// Close the connection, unblocking any thread blocked on receive().
+    /// Close the connection, unblocking any thread blocked on receive() or
+    /// still connecting.
     ///
     /// Only the socket is shut down here; nothing is freed. The network
     /// thread is normally sitting inside receive() when this is called, and
@@ -806,10 +895,16 @@ class ServerConnection
     /// thread unwinds, and dispose() does the freeing afterwards.
     void close()
     {
-        if (stream)
+        synchronized (closeLock)
         {
-            try stream.unblock();
-            catch (Exception) {}
+            closing = true;
+            if (pendingSocket)
+                shutDown(pendingSocket);
+            if (stream)
+            {
+                try stream.unblock();
+                catch (Exception) {}
+            }
         }
     }
 
@@ -1128,3 +1223,71 @@ private:
     }
 }
 
+
+// A connection is made, refused, timed out, and cancelled.
+unittest
+{
+    import std.exception : assertThrown, collectException;
+
+    TcpSocket listener = new TcpSocket();
+    listener.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+    listener.listen(1);
+    Address addr = listener.localAddress;
+
+    TcpSocket sock = new TcpSocket();
+    connectSocket(sock, addr, dur!"seconds"(5), () => false);
+    assert(sock.blocking);
+    sock.close();
+
+    sock = new TcpSocket();
+    assertThrown!SocketException(connectSocket(sock, addr, dur!"seconds"(5), () => true));
+    sock.close();
+
+    sock = new TcpSocket();
+    assertThrown!SocketException(connectSocket(sock, addr, Duration.zero, () => false));
+    sock.close();
+
+    listener.close();
+    sock = new TcpSocket();
+    assert(collectException!SocketOSException(connectSocket(sock, addr, dur!"seconds"(5), () => false)));
+    sock.close();
+}
+
+// close() ends a connect stuck on a server that accepts and never answers, in and past the TLS handshake.
+unittest
+{
+    import core.thread : Thread;
+    import std.conv : to;
+
+    foreach (bool tls; [false, true])
+    {
+        TcpSocket listener = new TcpSocket();
+        listener.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+        listener.listen(1);
+
+        ServerConnection c = new ServerConnection("127.0.0.1", listener.localAddress.toPortString.to!ushort, "", tls);
+        bool ok = true;
+        Thread t = new Thread({ ok = c.connect(); });
+        t.start();
+        Thread.sleep(dur!"msecs"(200));
+        assert(t.isRunning);
+
+        MonoTime from = MonoTime.currTime;
+        c.close();
+        t.join();
+        assert(ok == false);
+        assert(MonoTime.currTime - from < dur!"seconds"(2));
+        c.dispose();
+        listener.close();
+    }
+}
+
+// close() before connect() keeps it from connecting.
+unittest
+{
+    ServerConnection c = new ServerConnection("127.0.0.1", 1, "");
+    c.close();
+    assert(c.connect() == false);
+    assert(c.connectError == "Connection cancelled");
+    c.dispose();
+}

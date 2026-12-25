@@ -57,6 +57,9 @@ The client is now called the desktop app, and its packages are renamed to match.
   inbox action icons.
 - Fixes the picked font and text size not being saved.
 - Status changes in the feed show their status mark again.
+- Closing the app or switching server no longer hangs on one that does not
+  answer, and is quicker otherwise.
+- Gives up on connecting to a server after 10 seconds.
 
 ### Server
 
@@ -70,6 +73,7 @@ The client is now called the desktop app, and its packages are renamed to match.
 - Reads VRChat's rate limit headers over HTTP/2, `Retry-After` included. They
   were silently ignored.
 - Gives up on a VRChat WebSocket connection attempt after 30 seconds.
+- Shuts down faster.
 
 ### Web
 
