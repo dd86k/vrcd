@@ -127,8 +127,9 @@ PageSpec parsePageSpec(string text)
     // Names older versions took.
     case "notifications": p.view = View.inbox; break;
     case "inventory":     p.view = View.stuff; break;
+    case "other":         p.view = View.tools; break;
     case "tools":
-        p.view = colon < 0 ? View.more : rest.to!View;
+        p.view = colon < 0 ? View.tools : rest.to!View;
         return p;
     default:              p.view = head.to!View;
     }
@@ -146,7 +147,8 @@ unittest
     assert(parsePageSpec("settings").view == View.settings);
     assert(parsePageSpec("inventory:prints") == PageSpec(View.stuff, InvSection.prints));
     assert(parsePageSpec("muted") == PageSpec(View.muted));
-    assert(parsePageSpec("tools") == PageSpec(View.more));
+    assert(parsePageSpec("tools") == PageSpec(View.tools));
+    assert(parsePageSpec("other") == PageSpec(View.tools));
     assert(parsePageSpec("tools:diagnostics") == PageSpec(View.diagnostics));
     assert(parsePageSpec("user:usr_a") == PageSpec(View.friends, 0, "usr_a"));
     assert(parsePageSpec("group:grp_a") == PageSpec(View.groups, 0, "grp_a"));
@@ -220,7 +222,7 @@ private string viewTitle(View v)
     case View.muted:       return "Muted";
     case View.blocked:     return "Blocked";
     case View.pictures:    return "Pictures";
-    case View.other:       return "Other";
+    case View.tools:       return "Tools";
     case View.diagnostics: return "Diagnostics";
     case View.settings:    return "Settings";
     case View.more:        return "More";
@@ -256,7 +258,7 @@ private string viewPng(View v)
     case View.muted:       return import("res/icons/mute.png");
     case View.blocked:     return import("res/icons/ban.png");
     case View.pictures:    return import("res/icons/camera.png");
-    case View.other:       return import("res/icons/tools.png");
+    case View.tools:       return import("res/icons/tools.png");
     case View.diagnostics: return import("res/icons/status.png");
     case View.settings:    return import("res/icons/settings.png");
     case View.more:        return import("res/icons/dots.png");
@@ -310,7 +312,7 @@ Node shell(Link link, PageSpec start, Host host, FontPref fonts)
     views[View.blocked] = listPage(link, layout, View.blocked, pane(View.blocked),
         (Signal!string chosen) => moderatedList(link, chosen, true));
     views[View.pictures] = scroll()(pagePad()(column(gap: 16)(picturesPane(), stripPane(dropped))));
-    views[View.other] = scroll()(pagePad()(column(gap: 16)(videoPane(() => layout.view.get == View.other),
+    views[View.tools] = scroll()(pagePad()(column(gap: 16)(videoPane(() => layout.view.get == View.tools),
         dapPane(link))));
     views[View.diagnostics] = diagnosticsSection(link, host);
     views[View.settings] = settingsPage(link, putAside, host, fonts);

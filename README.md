@@ -209,7 +209,7 @@ Desktop app options for this:
   of watching the real ones.
 - `--page TARGET`: open on a view (`online`, `inbox`, `feed`, `friends`,
   `groups`, `stuff`, `profile`, `rules`, `muted`, `blocked`, `pictures`,
-  `other`, `diagnostics`, `settings`, `more`), a STUFF section
+  `tools`, `diagnostics`, `settings`, `more`), a STUFF section
   (`stuff:prints`), `user:ID`, `group:ID` or `announcement:ID`. Without it,
   the first view pinned to the side bar.
 - `--screenshot FILE.png`, `--size WxH`, `--screenshot-delay MS`: save one

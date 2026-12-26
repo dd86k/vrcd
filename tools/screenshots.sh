@@ -81,7 +81,7 @@ if [ $# -eq 0 ]; then
         groups=groups \
         rules=rules \
         pictures=pictures \
-        other=other \
+        tools=tools \
         diagnostics=diagnostics \
         profile=profile \
         settings=settings \

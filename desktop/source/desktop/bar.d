@@ -21,7 +21,7 @@ enum View : size_t
     muted,
     blocked,
     pictures,
-    other,
+    tools,
     diagnostics,
     settings,
     more, /// lists the others, always on the bar
@@ -43,6 +43,7 @@ struct Pin
 }
 
 /// Pins saved as `names`, view names and user IDs. Unknown ones and repeats are left out.
+/// NOTE: v0.7.0 saved TOOLS as "other".
 Pin[] parsePins(const(string)[] names)
 {
     Pin[] pins;
@@ -57,7 +58,7 @@ Pin[] parsePins(const(string)[] names)
         }
         else
             foreach (View v; EnumMembers!View)
-                if (v != View.more && viewName(v) == name)
+                if (v != View.more && viewName(v) == (name == "other" ? "tools" : name))
                 {
                     p = Pin(v);
                     known = true;
@@ -136,6 +137,7 @@ unittest
     assert(pinNames(pins) == ["inbox", "usr_a", "feed"]);
     assert(openingView(pins) == View.inbox);
     assert(openingView([Pin.friend("usr_a")]) == View.more);
+    assert(parsePins(["other", "tools"]) == [Pin(View.tools)]);
 
     assert(togglePin(pins, Pin(View.feed)) == pins[0 .. 2]);
     assert(togglePin(pins, Pin(View.stuff)) == pins ~ Pin(View.stuff));
