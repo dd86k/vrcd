@@ -8,7 +8,7 @@ license "BSD-3-Clause-Clear"
 dependency "bindbc-sdl" version="==2.4.4"
 dependency "ddlogger" version="==1.0.0"
 # Needs FreeType and HarfBuzz.
-dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="535c0228bd1d81c4655861fc79ada345cdf70e16"
+dependency "dentrite:sdl3" repository="git+https://github.com/dd86k/dentrite.git" version="a2840cfa7e999de0f829f5ad24b61ff854c55303"
 
 # Needed when adding configurations
 mainSourceFile "source/desktop/main.d"
