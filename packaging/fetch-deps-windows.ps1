@@ -372,7 +372,7 @@ function Get-DentriteLibraries
     }
 
     # Objects and sources, kept out of dub's package cache, which CI caches.
-    Remove-Item -Path (Join-Path $deps 'obj'), $src -Recurse -Force
+    Remove-Item -Path $src -Recurse -Force
     Write-Host "  built FreeType and HarfBuzz into $deps"
 }
 
