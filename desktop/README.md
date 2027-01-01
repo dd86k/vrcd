@@ -185,11 +185,23 @@ System packages:
 
 Under `-c static` none of the three are needed on Linux, see below. On Windows, dentrite
 links from its `deps` folder and puts the DLLs there beside the binary.
-`packaging/fetch-deps-windows.ps1` fills it.
+`dub run dentrite:deps` fills it, see [Building](#building), and so does
+`packaging/fetch-deps-windows.ps1`.
 
 OpenSSL 3.x shared libraries (`libssl.so.3`, `libcrypto.so.3`) are loaded dynamically at run time for TLS support. They are not a build dependency.
 
 ## Building
+
+On Windows, or for `-c static`, build SDL3, FreeType and HarfBuzz first:
+
+```bash
+cd desktop && dub run dentrite:deps && cd ..
+```
+
+Once is enough until the dentrite version in `dub.sdl` changes. It has to run from
+`desktop/`, since the root package does not use dentrite. It needs CMake and a C++
+compiler (Visual Studio Build Tools on Windows), and on Linux SDL's
+[development packages](https://wiki.libsdl.org/SDL3/README-linux).
 
 ```bash
 dub build :desktop              # SDL3 as a shared library (default)
@@ -200,7 +212,7 @@ dub test :desktop
 | Configuration | SDL3 | Notes |
 |---------------|------|-------|
 | `application` (default) | shared library | Updated with the rest of the system |
-| `static` | linked in | For hosts with no SDL3 new enough, or a self-contained binary. Needs dentrite's `deps/`, built by `rdmd tools/deps.d --sdl3 --freetype --harfbuzz` in its package folder. On Linux, FreeType and HarfBuzz are linked in too |
+| `static` | linked in | For hosts with no SDL3 new enough, or a self-contained binary. Needs `dub run dentrite:deps`, see above. On Linux, FreeType and HarfBuzz are linked in too |
 
 Which one a build used is logged at startup as `SDL3 binding: dynamic` or `SDL3 binding: static`.
 

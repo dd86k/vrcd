@@ -149,7 +149,7 @@ Needs a D compiler with front-end version 2.104 (DMD >=2.104, GDC >=14, LDC >=1.
 See each component's README for dependencies, configuration, and architecture details.
 
 In short:
-- Desktop app needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :desktop -c static` links SDL3 in, and FreeType and HarfBuzz on Linux.
+- Desktop app needs SDL3, FreeType and HarfBuzz, and optionally SDL3_image and OpenSSL. `dub build :desktop -c static` links SDL3 in, and FreeType and HarfBuzz on Linux. Windows and static builds need `dub run dentrite:deps` once, from `desktop/`.
 - Server needs the sqlite library, and optionally OpenSSL. libcurl is loaded at run time by default, and only needed at build time with `dub build :server -c static`.
 
 ```bash
@@ -164,6 +164,8 @@ dub build :server
 
 # Build, test, and run desktop app
 # For more info, see desktop/README.md
+# Windows or -c static: build SDL3, FreeType and HarfBuzz once
+cd desktop && dub run dentrite:deps && cd ..
 dub test :desktop
 dub build :desktop
 # Lives at ./desktop/vrcd_desktop
